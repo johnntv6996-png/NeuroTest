@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>AI Team Aggregator</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://googleapis.com" />
+  <link href="https://googleapis.com" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script src="https://jsdelivr.net" defer></script>
+</head>
+<body>
+  <!-- Верхняя панель управления -->
+  <header class="topbar">
+    <div class="row-group">
+      <select id="projectSelect" title="Активный проект"></select>
+      <button class="small" id="btnNewProject" title="Создать папку проекта">+ Проект</button>
+      <button class="small" id="btnFiles">📂 Файлы <span class="badge" id="filesBadge">0/0</span></button>
+      <button class="small" id="btnPreview">👁️ Тест</button>
+    </div>
+
+    <div class="row-group">
+      <select id="modeSelect" title="Режим работы">
+        <option value="solo">🎯 Solo</option>
+        <option value="chain">🔗 Команда</option>
+        <option value="compare">⚖️ Консилиум</option>
+      </select>
+      <select id="primaryModel"></select>
+      <select id="devModel" style="display:none"></select>
+      <button class="small" id="btnClearChat" title="Очистить чат">🧹</button>
+      <button class="small" id="btnSettings" title="Настройки и ключи">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Статус-бар -->
+  <div id="statusBar" style="padding:4px 12px; font-size:12px; color:var(--muted); background:var(--bg); border-bottom:1px solid var(--border);">
+    Готов к работе
+  </div>
+
+  <!-- Лента диалога -->
+  <main class="chat-area" id="chatArea"></main>
+
+  <!-- Быстрые пресеты -->
+  <div class="presets-bar" id="presetsBar"></div>
+
+  <!-- Нижняя панель ввода -->
+  <footer class="input-box">
+    <button id="btnVoice" title="Голосовой ввод">🎙️</button>
+    <textarea id="promptInput" rows="1" placeholder="Опиши задачу или правку..."></textarea>
+    <button class="primary" id="btnSend">➤</button>
+  </footer>
+
+  <!-- Модальное окно: 3 папки (Projects / Workspace / Backups) -->
+  <div class="modal" id="filesModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>📂 Менеджер папок проекта</span>
+        <div class="row-group">
+          <button class="small success" id="btnZip">📦 Скачать ZIP</button>
+          <button class="small" id="btnGithubPush">☁️ Пуш на GitHub</button>
+          <button class="small close-modal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="filesModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Настройки, пулы ключей и конфиг -->
+  <div class="modal" id="settingsModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>⚙️ Настройки агрегатора</span>
+        <div class="row-group">
+          <button class="small" id="btnExportCfg">⬇️ Экспорт JSON</button>
+          <button class="small" id="btnImportCfg">⬆️ Импорт JSON</button>
+          <input type="file" id="cfgUploader" accept=".json" hidden />
+          <button class="small close-modal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="settingsModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Live-предпросмотр -->
+  <div class="modal" id="previewModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>👁️ Live-предпросмотр</span>
+        <div class="row-group">
+          <button class="small" id="btnToggleMobile">📱 ПК / Смартфон</button>
+          <button class="small close-modal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="previewErrorBox" style="display:none; justify-content:space-between; align-items:center; background:#450a0a; padding:8px; border-radius:8px; font-size:12px;">
+          <span id="previewErrorText"></span>
+          <button class="small danger" id="btnFixError">🩹 Исправить через ИИ</button>
+        </div>
+        <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Diff сравнение -->
+  <div class="modal" id="diffModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>🔍 Сравнение изменений (Diff)</span>
+        <button class="small close-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <pre id="diffBody" style="font-size:12px; overflow-x:auto;"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
