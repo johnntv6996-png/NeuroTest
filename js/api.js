@@ -1,16 +1,17 @@
 // api.js — вызовы провайдеров, пул ключей, ротация, health.
 // Архитектура оригинала сохранена (экспорт callProvider, testProviderKeys, KeyHealth).
-// Исправление: max_tokens параметризован per-провайдер (оригинал жёстко 8192).
+// Расширения: флаг enabled, customHeaders, авто-докачка по autoContinue, активные правила.
 
 import { Store } from './store.js';
 
 export const KeyHealth = {};
 const keyPointers = {};
 
+// Исправление: учитываем активность правил (active) и формат { text, active }.
 function buildSystemPrompt(roleKey) {
   const proj = Store.getActiveProject();
   const profileName = proj.ruleProfile || 'Универсальный';
-  const rules = Store.state.ruleProfiles[profileName] || [];
+  const rules = Store.getActiveRules(profileName); // только активные
   const baseRole = Store.state.roles[roleKey] || Store.state.roles.universal;
 
   if (!rules.length) return baseRole;
@@ -21,8 +22,9 @@ function buildSystemPrompt(roleKey) {
 export async function callProvider(providerId, roleKey, history, onStatus) {
   const prov = Store.state.providers.find((p) => p.id === providerId);
   if (!prov) throw new Error('Провайдер не найден.');
+  if (!prov.enabled) throw new Error(`Провайдер «${prov.title}» выключен.`);
   if (!prov.apiKeys || !prov.apiKeys.length) {
-    throw new Error(`У "${prov.title}" не добавлены API-ключи в настройках.`);
+    throw new Error(`У «${prov.title}» не добавлены API-ключи в настройках.`);
   }
 
   keyPointers[providerId] = keyPointers[providerId] || 0;
@@ -38,8 +40,10 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
   const baseUrl = prov.baseUrl.replace(/\/+$/, '');
   let fullReply = '';
   const maxTokens = Number(prov.maxTokens) || 4092;
+  // авто-докачка разрешена только если включён autoContinue (Блок 1).
+  const maxChunks = prov.autoContinue ? 4 : 1;
 
-  for (let chunk = 0; chunk < 4; chunk++) {
+  for (let chunk = 0; chunk < maxChunks; chunk++) {
     let chunkData = null;
     const maxAttempts = Math.max(prov.apiKeys.length * 2, 3);
 
@@ -50,12 +54,13 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
       const healthId = `${providerId}_${idx}`;
 
       try {
+        // Расширение: merge customHeaders (Блок 1). Authorization не перетирается.
+        const headers = { 'Content-Type': 'application/json', ...(prov.customHeaders || {}) };
+        headers.Authorization = `Bearer ${apiKey}`;
+
         const res = await fetch(`${baseUrl}/chat/completions`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`
-          },
+          headers,
           body: JSON.stringify({
             model: prov.model,
             messages,
@@ -80,14 +85,14 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
     }
 
     if (!chunkData || !chunkData.choices?.[0]) {
-      throw new Error(`Все ключи для "${prov.title}" исчерпаны/недоступны (проверьте VPN/баланс).`);
+      throw new Error(`Все ключи для «${prov.title}» исчерпаны/недоступны (проверьте VPN/баланс).`);
     }
 
     const choice = chunkData.choices[0];
     const part = choice.message?.content || '';
     fullReply += part;
 
-    if (choice.finish_reason === 'length') {
+    if (choice.finish_reason === 'length' && prov.autoContinue) {
       if (onStatus) onStatus(`Докачиваю длинный ответ (часть ${chunk + 2})…`);
       messages.push({ role: 'assistant', content: part });
       messages.push({ role: 'user', content: 'Продолжи строго с места обрыва, без повторов.' });
@@ -103,17 +108,15 @@ export async function testProviderKeys(providerId, onUpdate) {
   const prov = Store.state.providers.find((p) => p.id === providerId);
   if (!prov) return;
   const baseUrl = prov.baseUrl.replace(/\/+$/, '');
-  const maxTokens = Number(prov.maxTokens) || 4092;
 
   for (let i = 0; i < prov.apiKeys.length; i++) {
     const healthId = `${providerId}_${i}`;
     try {
+      const headers = { 'Content-Type': 'application/json', ...(prov.customHeaders || {}) };
+      headers.Authorization = `Bearer ${prov.apiKeys[i]}`;
       const res = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${prov.apiKeys[i]}`
-        },
+        headers,
         body: JSON.stringify({
           model: prov.model,
           messages: [{ role: 'user', content: 'Hi' }],

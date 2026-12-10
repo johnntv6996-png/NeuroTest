@@ -131,40 +131,122 @@
       <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts" title="Предпросмотр проекта"></iframe>
     </section>
 
-    <!-- ВИД: Настройки -->
+    <!-- ВИД: Настройки — 4 аккордеона <details> (свернуты по умолчанию) -->
     <section class="view view-settings" id="view-settings">
-      <div class="settings-layout">
-        <div class="settings-section">
-          <h3>Провайдеры и пулы ключей</h3>
-          <div id="providersList"></div>
-        </div>
-        <div class="settings-section">
-          <h3>Профиль правил проекта</h3>
-          <div class="row-group">
-            <select id="settingsProfile" aria-label="Профиль правил"></select>
+      <div class="accordions">
+        <details class="acc" id="acc-providers">
+          <summary>🔌 Провайдеры и пулы ключей</summary>
+          <div class="acc-body">
+            <div class="acc-toolbar">
+              <button class="ghost-btn" id="btnAddProvider">＋ Пустой шаблон</button>
+              <select id="quickPreset" aria-label="Быстрый пресет провайдера">
+                <option value="">⚡ Быстрый пресет…</option>
+                <option value="zai">Z.ai (GLM)</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="openrouter">OpenRouter (Free)</option>
+                <option value="groq">Groq</option>
+                <option value="ollama">Ollama (локально)</option>
+              </select>
+            </div>
+            <div id="providersList"></div>
           </div>
-          <textarea id="rulesEditor" rows="5" placeholder="Каждое правило с новой строки" aria-label="Правила профиля"></textarea>
+        </details>
 
-          <h3 style="margin-top:18px">GitHub</h3>
-          <div class="kv-grid">
-            <label for="ghRepo">Репозиторий</label>
-            <input id="ghRepo" placeholder="owner/repo" />
-            <label for="ghBranch">Ветка</label>
-            <input id="ghBranch" placeholder="main" />
-            <label for="ghToken">Токен (PAT)</label>
-            <input id="ghToken" type="password" placeholder="github_pat_…" />
-          </div>
-          <p class="muted-label warn">Ключи и токен хранятся в localStorage. Не передавайте экспорт с секретами третьим лицам.</p>
+        <details class="acc" id="acc-rules">
+          <summary>📐 Профиль правил проекта</summary>
+          <div class="acc-body">
+            <div class="acc-toolbar">
+              <select id="settingsProfile" aria-label="Профиль правил"></select>
+              <button class="ghost-btn" id="btnNewProfile">＋ Профиль</button>
+              <button class="ghost-btn" id="btnRenameProfile">✏️ Переименовать</button>
+              <button class="ghost-btn danger" id="btnDeleteProfile">🗑️ Удалить</button>
+            </div>
+            <div id="rulesList" class="rules-list"></div>
+            <button class="ghost-btn" id="btnAddRule">＋ Добавить правило</button>
 
-          <div class="row-group" style="margin-top:12px">
-            <button class="primary" id="btnSaveSettings">💾 Сохранить настройки</button>
-            <button class="ghost-btn" id="btnExportCfg">⬇️ Экспорт JSON</button>
-            <button class="ghost-btn" id="btnImportCfg">⬆️ Импорт JSON</button>
-            <input type="file" id="cfgUploader" accept=".json" hidden />
-            <button class="ghost-btn" id="btnZip">📦 Скачать ZIP</button>
-            <button class="ghost-btn" id="btnGithubPush">☁️ Пуш на GitHub</button>
+            <details class="sub-acc">
+              <summary>🎭 Системные роли</summary>
+              <div class="acc-body">
+                <label class="muted-label" for="roleArchitect">Архитектор</label>
+                <textarea id="roleArchitect" rows="3" aria-label="Роль архитектора"></textarea>
+                <label class="muted-label" for="roleDeveloper">Разработчик</label>
+                <textarea id="roleDeveloper" rows="3" aria-label="Роль разработчика"></textarea>
+                <label class="muted-label" for="roleUniversal">Одиночный чат (Solo)</label>
+                <textarea id="roleUniversal" rows="3" aria-label="Роль solo"></textarea>
+              </div>
+            </details>
+
+            <details class="sub-acc">
+              <summary>⌨️ Быстрые кнопки-пресеты</summary>
+              <div class="acc-body">
+                <div id="presetsList" class="presets-list"></div>
+                <button class="ghost-btn" id="btnAddPreset">＋ Добавить пресет</button>
+              </div>
+            </details>
           </div>
-        </div>
+        </details>
+
+        <details class="acc" id="acc-github">
+          <summary>🐙 GitHub</summary>
+          <div class="acc-body">
+            <div class="kv-grid">
+              <label for="ghToken">Personal Access Token</label>
+              <div class="row-group">
+                <input id="ghToken" type="password" placeholder="github_pat_…" />
+                <button class="primary small" id="btnGithubConnect">🔗 Подключить</button>
+              </div>
+              <label for="ghRepo">Репозиторий</label>
+              <select id="ghRepo" aria-label="Репозиторий"><option value="">— выберите —</option></select>
+              <label for="ghBranch">Ветка</label>
+              <select id="ghBranch" aria-label="Ветка"><option value="">—</option></select>
+              <label for="ghPath">Корневая папка (Path)</label>
+              <input id="ghPath" placeholder="(пусто = корень репо)" />
+            </div>
+            <p class="muted-label warn">Токен хранится в localStorage. Для доступа дайте scope repo (classic) или Contents: write (fine-grained).</p>
+
+            <div class="acc-toolbar">
+              <button class="ghost-btn" id="btnGithubPull">📥 Загрузить из GitHub (Pull)</button>
+              <button class="primary" id="btnGithubPush">☁️ Отправить на GitHub (Push)</button>
+            </div>
+            <div class="row-group">
+              <label class="toggle">
+                <input type="checkbox" id="ghAutoPush" />
+                <span>🔄 Авто-пуш при утверждении</span>
+              </label>
+            </div>
+            <label class="muted-label" for="ghCommitMsg">Шаблон сообщения коммита</label>
+            <input id="ghCommitMsg" placeholder="chore(${project}): update ${files}" />
+
+            <details class="sub-acc">
+              <summary>📜 История версий и откат (Time Machine)</summary>
+              <div class="acc-body">
+                <div class="acc-toolbar">
+                  <button class="ghost-btn" id="btnLoadCommits">📜 Загрузить историю коммитов</button>
+                </div>
+                <div id="commitsList" class="commits-list"></div>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details class="acc" id="acc-data">
+          <summary>💾 Данные и резервное копирование</summary>
+          <div class="acc-body">
+            <div class="acc-toolbar">
+              <label class="toggle">
+                <input type="checkbox" id="exportSecrets" />
+                <span>Включать API-ключи и GitHub-токен в файл экспорта</span>
+              </label>
+            </div>
+            <div class="acc-toolbar">
+              <button class="ghost-btn" id="btnExportCfg">⬇️ Экспорт JSON</button>
+              <button class="ghost-btn" id="btnImportCfg">⬆️ Импорт JSON</button>
+              <input type="file" id="cfgUploader" accept=".json" hidden />
+              <button class="ghost-btn" id="btnZip">📦 Скачать ZIP</button>
+              <button class="ghost-btn danger" id="btnReset">♻️ Сброс до заводских настроек</button>
+            </div>
+          </div>
+        </details>
       </div>
     </section>
   </div>
