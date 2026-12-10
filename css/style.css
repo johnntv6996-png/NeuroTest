@@ -1,403 +1,258 @@
-:root {
-  --bg-root: #090d16;
-  --bg-surface: #111827;
-  --bg-elevated: #1f2937;
-  --bg-hover: #374151;
-  --border: #1f2937;
-  --border-strong: #374151;
-  --text-main: #f3f4f6;
-  --text-muted: #9ca3af;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --danger: #ef4444;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
-}
+async function handleSend() {
+  const text = $('promptInput').value.trim();
+  if (!text) return;
+  $('promptInput').value = '';
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  -webkit-tap-highlight-color: transparent;
-}
+  const chat = getActiveChat();
+  const mode = $('modeSelect').value;
+  pushMessage('user', 'Вы', text);
+  chat.history.push(`ПОЛЬЗОВАТЕЛЬ: ${text}`);
+  if (chat.history.length > 8) chat.history = [chat.history[0], ...chat.history.slice(-7)];
+  saveChats();
 
-html, body {
-  height: 100dvh;
-  width: 100%;
-  overflow: hidden;
-  background: var(--bg-root);
-  color: var(--text-main);
-  font-family: var(--font-sans);
-  font-size: 14px;
-}
+  const statusEl = $('statusBar');
 
-.app-shell {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  width: 100%;
-  padding-top: env(safe-area-inset-top);
-}
+  try {
+    if (mode === 'solo') {
+      const pId = $('primaryModel').value;
+      const prov = Store.state.providers.find((p) => p.id === pId);
+      statusEl.textContent = `⏳ ${prov.title} печатает...`;
+      const reply = await callProvider(pId, 'universal', chat.history, (s) => (statusEl.textContent = s));
+      pushMessage('developer', prov.title, reply, prov.title);
+      chat.history.push(`АССИСТЕНТ: ${reply}`);
+    } else if (mode === 'chain') {
+      const archId = $('primaryModel').value;
+      const devId = $('devModel').value;
+      const archProv = Store.state.providers.find((p) => p.id === archId);
+      const devProv = Store.state.providers.find((p) => p.id === devId);
 
-/* 1. ЖЕСТКАЯ ВЕРХНЯЯ ПАНЕЛЬ */
-.topbar {
-  height: 52px;
-  min-height: 52px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-strong);
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
+      statusEl.textContent = `⏳ Архитектор (${archProv.title})...`;
+      const archReply = await callProvider(archId, 'architect', chat.history, (s) => (statusEl.textContent = s));
+      pushMessage('architect', `Архитектор: ${archProv.title}`, archReply, archProv.title);
+      chat.history.push(`АРХИТЕКТОР: ${archReply}`);
 
-.topbar-left, .topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
+      statusEl.textContent = `⏳ Разработчик (${devProv.title})...`;
+      const devReply = await callProvider(devId, 'developer', chat.history, (s) => (statusEl.textContent = s));
+      pushMessage('developer', `Разработчик: ${devProv.title}`, devReply, devProv.title);
+      chat.history.push(`РАЗРАБОТЧИК: ${devReply}`);
+    } else if (mode === 'compare') {
+      const activeProvs = Store.state.providers.filter((p) => p.apiKeys.length > 0);
+      if (!activeProvs.length) throw new Error('Добавьте ключи хотя бы одному провайдеру в настройках.');
+      statusEl.textContent = `⏳ Консилиум (${activeProvs.length} моделей)...`;
 
-.topbar-center {
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.select-pill {
-  background: var(--bg-elevated);
-  color: var(--text-main);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  height: 34px;
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 500;
-  max-width: 150px;
-  text-overflow: ellipsis;
-}
-
-.model-select { max-width: 170px; }
-
-.icon-btn {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  color: var(--text-main);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.icon-btn svg { width: 17px; height: 17px; }
-.icon-btn:hover { background: var(--bg-hover); }
-
-/* 2. ОСНОВНАЯ СЕТКА (ПК: Сайдбар + Чат | Мобильный: Только чат) */
-.workspace-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 240px 1fr;
-}
-
-.sidebar {
-  background: var(--bg-surface);
-  border-right: 1px solid var(--border-strong);
-  padding: 14px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  overflow-y: auto;
-}
-
-.sidebar-section { display: flex; flex-direction: column; gap: 6px; }
-.sidebar-title {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  padding: 0 8px 4px;
-  font-weight: 600;
-}
-
-.nav-btn {
-  width: 100%;
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: transparent;
-  border: none;
-  color: var(--text-main);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  text-align: left;
-}
-.nav-btn svg { width: 17px; height: 17px; color: var(--text-muted); flex-shrink: 0; }
-.nav-btn:hover { background: var(--bg-elevated); }
-.badge {
-  margin-left: auto;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  padding: 2px 6px;
-  border-radius: 6px;
-  font-size: 11px;
-}
-
-/* 3. КОЛОНКА ЧАТА */
-.chat-column {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--bg-root);
-}
-
-.chat-area {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.msg {
-  width: 100%;
-  max-width: 880px;
-  margin: 0 auto;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  padding: 12px 14px;
-  line-height: 1.55;
-}
-.msg.user { border-left: 3px solid var(--accent); background: #0f172a; }
-.msg.architect { border-left: 3px solid #a855f7; }
-.msg.developer { border-left: 3px solid var(--success); }
-
-.msg-header {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-bottom: 6px;
-  font-weight: 600;
-}
-.msg-body { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
-
-/* Карточки сгенерированного кода */
-.file-card {
-  margin-top: 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--bg-root);
-}
-.file-card-head {
-  background: var(--bg-elevated);
-  padding: 6px 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-.file-card pre {
-  padding: 10px;
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  max-height: 240px;
-  color: #e5e7eb;
-}
-
-/* Пресеты и поле ввода */
-.presets-bar {
-  display: flex;
-  gap: 6px;
-  padding: 6px 12px;
-  overflow-x: auto;
-  border-top: 1px solid var(--border);
-  background: var(--bg-surface);
-  scrollbar-width: none;
-}
-.presets-bar::-webkit-scrollbar { display: none; }
-.presets-bar button {
-  background: var(--bg-elevated);
-  color: var(--text-main);
-  border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  padding: 4px 10px;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.composer {
-  background: var(--bg-surface);
-  padding: 8px 12px;
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  border-top: 1px solid var(--border-strong);
-}
-.composer textarea {
-  flex: 1;
-  background: var(--bg-root);
-  color: var(--text-main);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  padding: 8px 12px;
-  font-family: var(--font-sans);
-  font-size: 16px; /* Защита от авто-зума на смартфонах */
-  line-height: 1.4;
-  min-height: 40px;
-  max-height: 130px;
-  resize: none;
-}
-.composer textarea:focus { outline: 1px solid var(--accent); }
-
-.send-btn {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.send-btn:hover { background: var(--accent-hover); }
-
-/* Нижний док для мобильных (скрыт на ПК) */
-.mobile-dock {
-  display: none;
-  height: calc(54px + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  background: var(--bg-surface);
-  border-top: 1px solid var(--border-strong);
-  grid-template-columns: repeat(5, 1fr);
-}
-.dock-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  font-size: 10px;
-  cursor: pointer;
-}
-.dock-btn svg { width: 18px; height: 18px; }
-.dock-btn.active, .dock-btn:active { color: var(--accent); }
-
-/* Кнопки внутри карточек и модалок */
-.row-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.btn-sm, button.small {
-  background: var(--bg-elevated);
-  color: var(--text-main);
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 5px 9px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.btn-success, button.success { background: var(--success); color: #052e16; border: none; font-weight: 600; }
-.btn-danger, button.danger { background: var(--danger); color: #fff; border: none; }
-button.primary { background: var(--accent); color: #fff; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
-
-/* Модальные окна (на мобильном выезжают как Bottom Sheet) */
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  display: none;
-  justify-content: center;
-  align-items: center;
-  padding: 16px;
-  z-index: 100;
-}
-.modal.open { display: flex; }
-.modal-content {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 14px;
-  width: 100%;
-  max-width: 820px;
-  max-height: 88dvh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.modal-head {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-strong);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 600;
-}
-.modal-body {
-  padding: 14px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.modal-body input, .modal-body textarea, .modal-body select {
-  background: var(--bg-root);
-  color: var(--text-main);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 14px;
-  width: 100%;
-}
-
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot.ok { background: var(--success); }
-.dot.warn { background: var(--warning); }
-.dot.err { background: var(--danger); }
-
-.diff-add { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; display: block; }
-.diff-del { background: rgba(239, 68, 68, 0.18); color: #fca5a5; display: block; }
-.error-banner { justify-content: space-between; align-items: center; background: #450a0a; padding: 8px 12px; border-radius: 8px; font-size: 12px; }
-.preview-frame { width: 100%; height: 65dvh; border: none; background: #fff; border-radius: 8px; }
-.preview-frame.mobile { max-width: 390px; margin: 0 auto; display: block; border: 8px solid #000; border-radius: 24px; }
-
-/* ЖЕСТКАЯ МОБИЛЬНАЯ АДАПТАЦИЯ (< 768px) */
-@media (max-width: 768px) {
-  .workspace-grid { grid-template-columns: 1fr; }
-  .sidebar { display: none; }
-  .mobile-dock { display: grid; }
-  .topbar-center { display: none; }
-  .select-pill { max-width: 105px; font-size: 12px; padding: 0 6px; }
-  .model-select { max-width: 115px; }
-  .chat-area { padding: 10px; gap: 10px; }
-  .modal { padding: 0; align-items: flex-end; }
-  .modal-content {
-    max-width: 100%;
-    max-height: 92dvh;
-    border-radius: 18px 18px 0 0;
-    border-bottom: none;
+      await Promise.all(
+        activeProvs.map(async (prov) => {
+          try {
+            const ans = await callProvider(prov.id, 'universal', [`ЗАПРОС: ${text}`]);
+            pushMessage('developer', prov.title, ans, prov.title);
+          } catch (e) {
+            pushMessage('developer', prov.title, `Ошибка: ${e.message}`);
+          }
+        })
+      );
+    }
+    saveChats();
+    statusEl.textContent = 'Готов к работе';
+  } catch (err) {
+    statusEl.textContent = `Ошибка: ${err.message}`;
+    pushMessage('developer', 'Система', err.message);
   }
+}
+
+function openSidebar() {
+  $('sidebar').classList.add('open');
+  $('sidebarBackdrop').classList.add('open');
+}
+
+function closeSidebar() {
+  $('sidebar').classList.remove('open');
+  $('sidebarBackdrop').classList.remove('open');
+}
+
+function renderFilesModal() {
+  const pName = Store.state.activeProject;
+  const proj = Store.getActiveProject();
+  const work = Store.state.workspace[pName] || {};
+
+  const profOpts = Object.keys(Store.state.ruleProfiles)
+    .map((r) => `<option value="${r}" ${r === proj.ruleProfile ? 'selected' : ''}>${r}</option>`)
+    .join('');
+
+  let html = `
+    <div class="row-group">
+      <span>Профиль правил:</span>
+      <select id="projRuleProfile">${profOpts}</select>
+      <button class="small" id="btnUploadFiles">Загрузить файлы</button>
+      <input type="file" id="fileUploader" multiple hidden />
+    </div>
+    <h4>1. Исходники проекта (projects/${pName}/):</h4>
+  `;
+
+  const projEntries = Object.entries(proj.files);
+  if (!projEntries.length) html += `<p style="color:var(--text-muted)">Папка пуста.</p>`;
+  projEntries.forEach(([path, info]) => {
+    html += `
+      <div class="row-group" style="justify-content:space-between; background:var(--bg-main); padding:6px 10px; border-radius:8px;">
+        <label class="row-group">
+          <input type="checkbox" class="chk-ctx" data-path="${path}" ${info.selected ? 'checked' : ''} style="width:auto;" />
+          <span>${path}</span>
+        </label>
+        <button class="small danger btn-del-proj" data-path="${path}">Удалить</button>
+      </div>
+    `;
+  });
+
+  html += `<h4>2. Рабочая папка (workspace/${pName}/):</h4>`;
+  const workEntries = Object.entries(work);
+  if (!workEntries.length) html += `<p style="color:var(--text-muted)">Нет утвержденных файлов.</p>`;
+  workEntries.forEach(([path]) => {
+    html += `<div class="badge" style="display:inline-block; margin:2px;">✅ ${path}</div>`;
+  });
+
+  html += `<h4>3. Бэкапы по нейросетям (backups/):</h4>`;
+  Object.entries(Store.state.backups).forEach(([model, list]) => {
+    html += `<div style="font-size:12px; color:var(--text-muted)">📦 <b>${model}</b>: версий — ${list.length}</div>`;
+  });
+
+  $('filesModalBody').innerHTML = html;
+
+  $('projRuleProfile').onchange = (e) => { proj.ruleProfile = e.target.value; Store.save(); };
+  $('btnUploadFiles').onclick = () => $('fileUploader').click();
+  $('fileUploader').onchange = async (e) => {
+    for (const file of e.target.files) {
+      Store.saveToProject(file.name, await file.text(), true);
+    }
+    renderSelectors();
+    renderFilesModal();
+  };
+  document.querySelectorAll('.chk-ctx').forEach((chk) => {
+    chk.onchange = (e) => { proj.files[e.target.dataset.path].selected = e.target.checked; Store.save(); renderSelectors(); };
+  });
+  document.querySelectorAll('.btn-del-proj').forEach((btn) => {
+    btn.onclick = (e) => { delete proj.files[e.target.dataset.path]; Store.save(); renderSelectors(); renderFilesModal(); };
+  });
+}
+
+function renderSettingsModal() {
+  let html = `<h4>Провайдеры и пулы API-ключей (через запятую):</h4>`;
+  Store.state.providers.forEach((p, idx) => {
+    const dots = p.apiKeys
+      .map((_, kIdx) => `<span class="dot ${KeyHealth[`${p.id}_${kIdx}`] || 'ok'}"></span>`)
+      .join(' ');
+
+    html += `
+      <div style="background:var(--bg-main); padding:10px; border-radius:8px; display:flex; flex-direction:column; gap:6px;">
+        <div class="row-group" style="justify-content:space-between;">
+          <b>${p.title}</b>
+          <div class="row-group">${dots} <button class="small btn-ping" data-id="${p.id}">Тест ключей</button></div>
+        </div>
+        <input class="inp-url" data-idx="${idx}" value="${p.baseUrl}" placeholder="Base URL" />
+        <input class="inp-model" data-idx="${idx}" value="${p.model}" placeholder="Model ID" />
+        <textarea class="inp-keys" data-idx="${idx}" rows="2" placeholder="API ключи через запятую">${p.apiKeys.join(', ')}</textarea>
+      </div>
+    `;
+  });
+
+  const activeProf = Store.getActiveProject().ruleProfile;
+  html += `
+    <h4>Строгие правила профиля "${activeProf}":</h4>
+    <textarea id="rulesEditor" rows="4">${(Store.state.ruleProfiles[activeProf] || []).join('\n')}</textarea>
+    <h4>GitHub (пуш папки workspace):</h4>
+    <div class="row-group">
+      <input id="ghRepo" value="${Store.state.github.repo}" placeholder="user/repo" />
+      <input id="ghBranch" value="${Store.state.github.branch}" placeholder="main" />
+      <input id="ghToken" type="password" value="${Store.state.github.token}" placeholder="GitHub Token" />
+    </div>
+    <button class="primary" id="btnSaveSettings">Сохранить настройки</button>
+  `;
+
+  $('settingsModalBody').innerHTML = html;
+
+  document.querySelectorAll('.btn-ping').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.target.textContent = '...';
+      await testProviderKeys(e.target.dataset.id, renderSettingsModal);
+    };
+  });
+
+  $('btnSaveSettings').onclick = () => {
+    document.querySelectorAll('.inp-url').forEach((el) => (Store.state.providers[el.dataset.idx].baseUrl = el.value.trim()));
+    document.querySelectorAll('.inp-model').forEach((el) => (Store.state.providers[el.dataset.idx].model = el.value.trim()));
+    document.querySelectorAll('.inp-keys').forEach((el) => {
+      Store.state.providers[el.dataset.idx].apiKeys = el.value.split(',').map((k) => k.trim()).filter(Boolean);
+    });
+    Store.state.ruleProfiles[activeProf] = $('rulesEditor').value.split('\n').map((s) => s.trim()).filter(Boolean);
+    Store.state.github = { repo: $('ghRepo').value.trim(), branch: $('ghBranch').value.trim() || 'main', token: $('ghToken').value.trim() };
+    Store.save();
+    renderSelectors();
+    $('settingsModal').classList.remove('open');
+  };
+}
+
+function bindEvents() {
+  $('btnOpenSidebar').onclick = openSidebar;
+  $('btnCloseSidebar').onclick = closeSidebar;
+  $('sidebarBackdrop').onclick = closeSidebar;
+  $('btnNewChat').onclick = () => createNewChat(true);
+
+  $('modeSelect').onchange = (e) => {
+    $('devModel').style.display = e.target.value === 'chain' ? 'inline-block' : 'none';
+  };
+  $('projectSelect').onchange = (e) => {
+    Store.state.activeProject = e.target.value;
+    Store.save();
+    renderSelectors();
+  };
+  $('btnNewProject').onclick = () => {
+    const name = prompt('Имя новой папки проекта (латиницей):');
+    if (name && name.trim()) {
+      const clean = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      Store.state.activeProject = clean;
+      Store.ensureProject(clean);
+      Store.save();
+      renderSelectors();
+    }
+  };
+
+  $('btnSend').onclick = handleSend;
+  $('promptInput').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+  $('presetsBar').onclick = (e) => {
+    const idx = e.target.dataset?.preset;
+    if (idx !== undefined) {
+      $('promptInput').value = Store.state.presets[idx].text;
+      $('promptInput').focus();
+    }
+  };
+
+  $('btnVoice').onclick = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return alert('Голосовой ввод не поддерживается браузером.');
+    const rec = new SpeechRec();
+    rec.lang = 'ru-RU';
+    rec.onresult = (e) => ($('promptInput').value += ' ' + e.results[0][0].transcript);
+    rec.start();
+  };
+
+@media (max-width: 768px) {
+  .mobile-only { display: inline-flex; }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    transform: translateX(-100%);
+    width: 280px;
+  }
+  .sidebar.open { transform: translateX(0); }
+  .sidebar-backdrop.open { display: block; }
+  .clean-select { max-width: 110px; font-size: 12px; padding: 0 4px; }
+  .messages-container { padding: 12px; }
+  .input-wrapper { padding: 6px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .modal { padding: 0; align-items: flex-end; }
+  .modal-content { max-width: 100%; max-height: 92dvh; border-radius: 16px 16px 0 0; }
 }
