@@ -1,4 +1,7 @@
-const CACHE_NAME = 'ai-aggregator-v1';
+// sw.js — service worker для офлайн-PWA.
+// Архитектура оригинала сохранена (install/activate/fetch). Обновлён список ассетов и версия кэша.
+
+const CACHE_NAME = 'ai-aggregator-v2';
 const ASSETS = [
   './',
   './index.html',

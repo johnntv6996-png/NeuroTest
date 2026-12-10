@@ -1,258 +1,356 @@
-async function handleSend() {
-  const text = $('promptInput').value.trim();
-  if (!text) return;
-  $('promptInput').value = '';
-
-  const chat = getActiveChat();
-  const mode = $('modeSelect').value;
-  pushMessage('user', 'Вы', text);
-  chat.history.push(`ПОЛЬЗОВАТЕЛЬ: ${text}`);
-  if (chat.history.length > 8) chat.history = [chat.history[0], ...chat.history.slice(-7)];
-  saveChats();
-
-  const statusEl = $('statusBar');
-
-  try {
-    if (mode === 'solo') {
-      const pId = $('primaryModel').value;
-      const prov = Store.state.providers.find((p) => p.id === pId);
-      statusEl.textContent = `⏳ ${prov.title} печатает...`;
-      const reply = await callProvider(pId, 'universal', chat.history, (s) => (statusEl.textContent = s));
-      pushMessage('developer', prov.title, reply, prov.title);
-      chat.history.push(`АССИСТЕНТ: ${reply}`);
-    } else if (mode === 'chain') {
-      const archId = $('primaryModel').value;
-      const devId = $('devModel').value;
-      const archProv = Store.state.providers.find((p) => p.id === archId);
-      const devProv = Store.state.providers.find((p) => p.id === devId);
-
-      statusEl.textContent = `⏳ Архитектор (${archProv.title})...`;
-      const archReply = await callProvider(archId, 'architect', chat.history, (s) => (statusEl.textContent = s));
-      pushMessage('architect', `Архитектор: ${archProv.title}`, archReply, archProv.title);
-      chat.history.push(`АРХИТЕКТОР: ${archReply}`);
-
-      statusEl.textContent = `⏳ Разработчик (${devProv.title})...`;
-      const devReply = await callProvider(devId, 'developer', chat.history, (s) => (statusEl.textContent = s));
-      pushMessage('developer', `Разработчик: ${devProv.title}`, devReply, devProv.title);
-      chat.history.push(`РАЗРАБОТЧИК: ${devReply}`);
-    } else if (mode === 'compare') {
-      const activeProvs = Store.state.providers.filter((p) => p.apiKeys.length > 0);
-      if (!activeProvs.length) throw new Error('Добавьте ключи хотя бы одному провайдеру в настройках.');
-      statusEl.textContent = `⏳ Консилиум (${activeProvs.length} моделей)...`;
-
-      await Promise.all(
-        activeProvs.map(async (prov) => {
-          try {
-            const ans = await callProvider(prov.id, 'universal', [`ЗАПРОС: ${text}`]);
-            pushMessage('developer', prov.title, ans, prov.title);
-          } catch (e) {
-            pushMessage('developer', prov.title, `Ошибка: ${e.message}`);
-          }
-        })
-      );
-    }
-    saveChats();
-    statusEl.textContent = 'Готов к работе';
-  } catch (err) {
-    statusEl.textContent = `Ошибка: ${err.message}`;
-    pushMessage('developer', 'Система', err.message);
-  }
+:root {
+  /* Новая палитра: графит + изумруд (вместо синей оригинала) */
+  --bg: #0b1220;
+  --bg-2: #0f1729;
+  --panel: #131c2e;
+  --panel-2: #1a2538;
+  --panel-3: #243049;
+  --text: #e8edf5;
+  --muted: #8a97ab;
+  --primary: #10b981;
+  --primary-d: #0e9f70;
+  --primary-soft: rgba(16, 185, 129, 0.14);
+  --accent: #34d399;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --border: #243049;
+  --border-soft: #1c2740;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 64px;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
-function openSidebar() {
-  $('sidebar').classList.add('open');
-  $('sidebarBackdrop').classList.add('open');
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100dvh;
+  display: flex;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.hidden { display: none !important; }
+.muted-label { font-size: 12px; color: var(--muted); }
+.muted-label.warn { color: var(--warning); }
+
+/* ---------- Боковая навигация ---------- */
+.sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  transition: width 0.2s ease;
+  overflow: hidden;
+}
+.sidebar.collapsed { width: var(--sidebar-w-collapsed); }
+.sidebar.collapsed .brand-text,
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .nav-badge,
+.sidebar.collapsed .sidebar-footer,
+.sidebar.collapsed .sidebar-collapse { display: none; }
+.sidebar.collapsed .sidebar-collapse::after { content: "›"; }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.brand-mark {
+  width: 34px; height: 34px; flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--bg);
+  display: grid; place-items: center;
+  font-weight: 800; font-size: 18px;
+}
+.brand-text { font-weight: 700; font-size: 16px; letter-spacing: 0.3px; }
+
+.nav-list { display: flex; flex-direction: column; padding: 12px 10px; gap: 4px; }
+.nav-item {
+  display: flex; align-items: center; gap: 12px;
+  background: transparent; color: var(--muted);
+  border: none; border-radius: var(--radius-sm);
+  padding: 10px 12px; cursor: pointer;
+  font-size: 14px; text-align: left; width: 100%;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-item:hover { background: var(--panel); color: var(--text); }
+.nav-item.active { background: var(--primary-soft); color: var(--accent); }
+.nav-ico { font-size: 17px; width: 22px; text-align: center; flex-shrink: 0; }
+.nav-label { flex: 1; }
+.nav-badge {
+  background: var(--panel-3); color: var(--text);
+  font-size: 11px; padding: 1px 7px; border-radius: 10px;
+  min-width: 20px; text-align: center;
 }
 
-function closeSidebar() {
-  $('sidebar').classList.remove('open');
-  $('sidebarBackdrop').classList.remove('open');
+.sidebar-footer {
+  margin-top: auto;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.proj-switch { display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- Рабочая зона ---------- */
+.workspace {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.view-bar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 18px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+}
+.view-title { font-size: 17px; font-weight: 700; flex: 1; }
+.view-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.menu-open { display: none; }
+
+.status-strip {
+  padding: 6px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
 }
 
-function renderFilesModal() {
-  const pName = Store.state.activeProject;
-  const proj = Store.getActiveProject();
-  const work = Store.state.workspace[pName] || {};
+/* ---------- Виды (переключение) ---------- */
+.view { display: none; flex: 1; min-height: 0; overflow: hidden; }
+.view.active { display: flex; flex-direction: column; }
 
-  const profOpts = Object.keys(Store.state.ruleProfiles)
-    .map((r) => `<option value="${r}" ${r === proj.ruleProfile ? 'selected' : ''}>${r}</option>`)
-    .join('');
+/* ---------- Вид: Диалог ---------- */
+.chat-layout { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.chat-area {
+  flex: 1; overflow-y: auto;
+  padding: 16px clamp(8px, 4vw, 28px);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.msg {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  max-width: 880px; width: 100%;
+  margin: 0 auto;
+  line-height: 1.55; font-size: 14px;
+  box-shadow: var(--shadow);
+}
+.msg.user { border-left: 4px solid var(--primary); background: linear-gradient(90deg, var(--primary-soft), var(--panel) 30%); }
+.msg.architect { border-left: 4px solid #a855f7; }
+.msg.developer { border-left: 4px solid var(--accent); }
+.msg-header {
+  display: flex; justify-content: space-between;
+  font-size: 12px; color: var(--muted);
+  margin-bottom: 8px; font-weight: 600;
+}
+.msg-body { white-space: pre-wrap; word-break: break-word; }
 
-  let html = `
-    <div class="row-group">
-      <span>Профиль правил:</span>
-      <select id="projRuleProfile">${profOpts}</select>
-      <button class="small" id="btnUploadFiles">Загрузить файлы</button>
-      <input type="file" id="fileUploader" multiple hidden />
-    </div>
-    <h4>1. Исходники проекта (projects/${pName}/):</h4>
-  `;
-
-  const projEntries = Object.entries(proj.files);
-  if (!projEntries.length) html += `<p style="color:var(--text-muted)">Папка пуста.</p>`;
-  projEntries.forEach(([path, info]) => {
-    html += `
-      <div class="row-group" style="justify-content:space-between; background:var(--bg-main); padding:6px 10px; border-radius:8px;">
-        <label class="row-group">
-          <input type="checkbox" class="chk-ctx" data-path="${path}" ${info.selected ? 'checked' : ''} style="width:auto;" />
-          <span>${path}</span>
-        </label>
-        <button class="small danger btn-del-proj" data-path="${path}">Удалить</button>
-      </div>
-    `;
-  });
-
-  html += `<h4>2. Рабочая папка (workspace/${pName}/):</h4>`;
-  const workEntries = Object.entries(work);
-  if (!workEntries.length) html += `<p style="color:var(--text-muted)">Нет утвержденных файлов.</p>`;
-  workEntries.forEach(([path]) => {
-    html += `<div class="badge" style="display:inline-block; margin:2px;">✅ ${path}</div>`;
-  });
-
-  html += `<h4>3. Бэкапы по нейросетям (backups/):</h4>`;
-  Object.entries(Store.state.backups).forEach(([model, list]) => {
-    html += `<div style="font-size:12px; color:var(--text-muted)">📦 <b>${model}</b>: версий — ${list.length}</div>`;
-  });
-
-  $('filesModalBody').innerHTML = html;
-
-  $('projRuleProfile').onchange = (e) => { proj.ruleProfile = e.target.value; Store.save(); };
-  $('btnUploadFiles').onclick = () => $('fileUploader').click();
-  $('fileUploader').onchange = async (e) => {
-    for (const file of e.target.files) {
-      Store.saveToProject(file.name, await file.text(), true);
-    }
-    renderSelectors();
-    renderFilesModal();
-  };
-  document.querySelectorAll('.chk-ctx').forEach((chk) => {
-    chk.onchange = (e) => { proj.files[e.target.dataset.path].selected = e.target.checked; Store.save(); renderSelectors(); };
-  });
-  document.querySelectorAll('.btn-del-proj').forEach((btn) => {
-    btn.onclick = (e) => { delete proj.files[e.target.dataset.path]; Store.save(); renderSelectors(); renderFilesModal(); };
-  });
+.file-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-top: 12px; overflow: hidden;
+}
+.file-card-head {
+  background: var(--panel-2);
+  padding: 8px 12px;
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 8px;
+  font-size: 12px; font-family: var(--mono);
+}
+.file-card pre {
+  padding: 12px; overflow-x: auto;
+  font-size: 12px; max-height: 280px;
+  color: #d6e2f0; font-family: var(--mono);
+  line-height: 1.5;
 }
 
-function renderSettingsModal() {
-  let html = `<h4>Провайдеры и пулы API-ключей (через запятую):</h4>`;
-  Store.state.providers.forEach((p, idx) => {
-    const dots = p.apiKeys
-      .map((_, kIdx) => `<span class="dot ${KeyHealth[`${p.id}_${kIdx}`] || 'ok'}"></span>`)
-      .join(' ');
+.chat-controls {
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
+  padding: 8px clamp(8px, 4vw, 18px);
+}
+.control-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.presets-bar {
+  display: flex; gap: 6px; overflow-x: auto;
+  padding: 8px 0 2px;
+}
+.presets-bar button { white-space: nowrap; font-size: 12px; background: var(--panel); }
 
-    html += `
-      <div style="background:var(--bg-main); padding:10px; border-radius:8px; display:flex; flex-direction:column; gap:6px;">
-        <div class="row-group" style="justify-content:space-between;">
-          <b>${p.title}</b>
-          <div class="row-group">${dots} <button class="small btn-ping" data-id="${p.id}">Тест ключей</button></div>
-        </div>
-        <input class="inp-url" data-idx="${idx}" value="${p.baseUrl}" placeholder="Base URL" />
-        <input class="inp-model" data-idx="${idx}" value="${p.model}" placeholder="Model ID" />
-        <textarea class="inp-keys" data-idx="${idx}" rows="2" placeholder="API ключи через запятую">${p.apiKeys.join(', ')}</textarea>
-      </div>
-    `;
-  });
-
-  const activeProf = Store.getActiveProject().ruleProfile;
-  html += `
-    <h4>Строгие правила профиля "${activeProf}":</h4>
-    <textarea id="rulesEditor" rows="4">${(Store.state.ruleProfiles[activeProf] || []).join('\n')}</textarea>
-    <h4>GitHub (пуш папки workspace):</h4>
-    <div class="row-group">
-      <input id="ghRepo" value="${Store.state.github.repo}" placeholder="user/repo" />
-      <input id="ghBranch" value="${Store.state.github.branch}" placeholder="main" />
-      <input id="ghToken" type="password" value="${Store.state.github.token}" placeholder="GitHub Token" />
-    </div>
-    <button class="primary" id="btnSaveSettings">Сохранить настройки</button>
-  `;
-
-  $('settingsModalBody').innerHTML = html;
-
-  document.querySelectorAll('.btn-ping').forEach((btn) => {
-    btn.onclick = async (e) => {
-      e.target.textContent = '...';
-      await testProviderKeys(e.target.dataset.id, renderSettingsModal);
-    };
-  });
-
-  $('btnSaveSettings').onclick = () => {
-    document.querySelectorAll('.inp-url').forEach((el) => (Store.state.providers[el.dataset.idx].baseUrl = el.value.trim()));
-    document.querySelectorAll('.inp-model').forEach((el) => (Store.state.providers[el.dataset.idx].model = el.value.trim()));
-    document.querySelectorAll('.inp-keys').forEach((el) => {
-      Store.state.providers[el.dataset.idx].apiKeys = el.value.split(',').map((k) => k.trim()).filter(Boolean);
-    });
-    Store.state.ruleProfiles[activeProf] = $('rulesEditor').value.split('\n').map((s) => s.trim()).filter(Boolean);
-    Store.state.github = { repo: $('ghRepo').value.trim(), branch: $('ghBranch').value.trim() || 'main', token: $('ghToken').value.trim() };
-    Store.save();
-    renderSelectors();
-    $('settingsModal').classList.remove('open');
-  };
+.input-box {
+  background: var(--panel);
+  padding: 10px clamp(8px, 4vw, 18px);
+  display: flex; gap: 8px; align-items: flex-end;
+  border-top: 1px solid var(--border);
+}
+.input-box textarea {
+  flex: 1; resize: none;
+  min-height: 44px; max-height: 140px;
+  font-size: 14px; line-height: 1.4;
 }
 
-function bindEvents() {
-  $('btnOpenSidebar').onclick = openSidebar;
-  $('btnCloseSidebar').onclick = closeSidebar;
-  $('sidebarBackdrop').onclick = closeSidebar;
-  $('btnNewChat').onclick = () => createNewChat(true);
+/* ---------- Вид: Файлы ---------- */
+.view-files { overflow-y: auto; padding: 16px clamp(8px, 4vw, 24px); }
+.files-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  max-width: 1100px; margin: 0 auto; width: 100%;
+}
+.files-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.col-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.col-head h3 { font-size: 14px; font-weight: 600; }
+.file-list { display: flex; flex-direction: column; gap: 6px; }
+.file-row {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--panel); border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm); padding: 9px 12px;
+  font-size: 13px; flex-wrap: wrap;
+}
+.file-row code { font-family: var(--mono); color: var(--accent); word-break: break-all; }
+.file-row .spacer { flex: 1; }
+.file-row input[type="checkbox"] { accent-color: var(--primary); width: 17px; height: 17px; }
 
-  $('modeSelect').onchange = (e) => {
-    $('devModel').style.display = e.target.value === 'chain' ? 'inline-block' : 'none';
-  };
-  $('projectSelect').onchange = (e) => {
-    Store.state.activeProject = e.target.value;
-    Store.save();
-    renderSelectors();
-  };
-  $('btnNewProject').onclick = () => {
-    const name = prompt('Имя новой папки проекта (латиницей):');
-    if (name && name.trim()) {
-      const clean = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-      Store.state.activeProject = clean;
-      Store.ensureProject(clean);
-      Store.save();
-      renderSelectors();
-    }
-  };
+/* ---------- Вид: Предпросмотр ---------- */
+.view-preview { padding: 12px clamp(8px, 3vw, 18px); gap: 10px; }
+.preview-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.error-box {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  background: #3b0d0d; border: 1px solid #7f1d1d;
+  padding: 8px 12px; border-radius: var(--radius-sm);
+  font-size: 12px; width: 100%;
+}
+.preview-frame {
+  width: 100%; flex: 1; min-height: 0;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: #fff; transition: max-width 0.2s;
+}
+.preview-frame.mobile {
+  max-width: 390px; margin: 0 auto; display: block;
+  border: 8px solid #000; border-radius: 28px;
+}
 
-  $('btnSend').onclick = handleSend;
-  $('promptInput').onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
-  $('presetsBar').onclick = (e) => {
-    const idx = e.target.dataset?.preset;
-    if (idx !== undefined) {
-      $('promptInput').value = Store.state.presets[idx].text;
-      $('promptInput').focus();
-    }
-  };
+/* ---------- Вид: Настройки ---------- */
+.view-settings { overflow-y: auto; padding: 16px clamp(8px, 4vw, 24px); }
+.settings-layout {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+  max-width: 1100px; margin: 0 auto; width: 100%;
+}
+.settings-section {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.settings-section h3 { font-size: 14px; font-weight: 600; color: var(--accent); }
+.kv-grid {
+  display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; align-items: center;
+}
+.kv-grid label { font-size: 13px; color: var(--muted); }
 
-  $('btnVoice').onclick = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) return alert('Голосовой ввод не поддерживается браузером.');
-    const rec = new SpeechRec();
-    rec.lang = 'ru-RU';
-    rec.onresult = (e) => ($('promptInput').value += ' ' + e.results[0][0].transcript);
-    rec.start();
-  };
+.provider-card {
+  background: var(--bg-2); border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm); padding: 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.provider-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.provider-card-head b { font-size: 13px; }
+.key-dots { display: flex; gap: 4px; align-items: center; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--muted); }
+.dot.ok { background: var(--success); } .dot.warn { background: var(--warning); } .dot.err { background: var(--danger); }
 
-@media (max-width: 768px) {
-  .mobile-only { display: inline-flex; }
+/* ---------- Поля ввода ---------- */
+select, input, textarea {
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 7px 11px; font-size: 13px; font-family: inherit;
+  max-width: 100%;
+}
+select:focus, input:focus, textarea:focus { border-color: var(--primary); outline: none; }
+button {
+  background: var(--panel-3); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 7px 12px; font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: filter 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
+button:hover { filter: brightness(1.18); border-color: var(--primary); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: var(--primary); color: #042018; font-weight: 700; border-color: var(--primary); }
+button.success { background: var(--success); color: #052e16; font-weight: 600; }
+button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+button.small { padding: 5px 9px; font-size: 12px; }
+button.ghost-btn { background: transparent; }
+button.icon-btn {
+  background: transparent; border: none; padding: 6px 8px;
+  font-size: 16px; color: var(--muted);
+}
+.icon-btn:hover { color: var(--text); filter: none; border-color: transparent; }
+.sidebar-collapse { margin-left: auto; font-size: 18px; color: var(--muted); }
+
+.row-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- Модальные окна ---------- */
+.modal {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7);
+  display: none; justify-content: center; align-items: center;
+  padding: 16px; z-index: 100;
+}
+.modal.open { display: flex; }
+.modal-content {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); width: 100%; max-width: 820px;
+  max-height: 88dvh; display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.modal-head {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+  font-weight: 600;
+}
+.modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
+.diff-body {
+  font-family: var(--mono); font-size: 12px; line-height: 1.6;
+  white-space: pre-wrap; word-break: break-word;
+}
+.diff-add { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; display: block; }
+.diff-del { background: rgba(239, 68, 68, 0.18); color: #fca5a5; display: block; }
+
+/* ---------- Адаптивность ---------- */
+@media (max-width: 860px) {
+  .files-grid, .settings-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
   .sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    transform: translateX(-100%);
-    width: 280px;
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 200;
+    transform: translateX(-100%); width: var(--sidebar-w);
+    transition: transform 0.2s;
   }
-  .sidebar.open { transform: translateX(0); }
-  .sidebar-backdrop.open { display: block; }
-  .clean-select { max-width: 110px; font-size: 12px; padding: 0 4px; }
-  .messages-container { padding: 12px; }
-  .input-wrapper { padding: 6px 10px calc(10px + env(safe-area-inset-bottom)); }
-  .modal { padding: 0; align-items: flex-end; }
-  .modal-content { max-width: 100%; max-height: 92dvh; border-radius: 16px 16px 0 0; }
+  .sidebar.mobile-open { transform: translateX(0); }
+  .sidebar.collapsed { width: var(--sidebar-w); }
+  .sidebar.collapsed .brand-text,
+  .sidebar.collapsed .nav-label,
+  .sidebar.collapsed .nav-badge,
+  .sidebar.collapsed .sidebar-footer { display: block; }
+  .menu-open { display: inline-flex; }
+  .kv-grid { grid-template-columns: 1fr; }
+  .kv-grid label { margin-top: 4px; }
+  .control-row { justify-content: space-between; }
+  .view-bar { padding: 10px 14px; }
+  .view-title { font-size: 15px; }
 }

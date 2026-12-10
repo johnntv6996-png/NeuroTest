@@ -1,6 +1,9 @@
+// api.js — вызовы провайдеров, пул ключей, ротация, health.
+// Архитектура оригинала сохранена (экспорт callProvider, testProviderKeys, KeyHealth).
+// Исправление: max_tokens параметризован per-провайдер (оригинал жёстко 8192).
+
 import { Store } from './store.js';
 
-// Живой статус ключей в текущей сессии: { 'providerId_keyIndex': 'ok' | 'warn' | 'err' }
 export const KeyHealth = {};
 const keyPointers = {};
 
@@ -34,8 +37,8 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
 
   const baseUrl = prov.baseUrl.replace(/\/+$/, '');
   let fullReply = '';
+  const maxTokens = Number(prov.maxTokens) || 4092;
 
-  // До 4 авто-докачек, если длинный файл уперся в max_tokens
   for (let chunk = 0; chunk < 4; chunk++) {
     let chunkData = null;
     const maxAttempts = Math.max(prov.apiKeys.length * 2, 3);
@@ -57,13 +60,13 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
             model: prov.model,
             messages,
             temperature: Number(prov.temperature) || 0.3,
-            max_tokens: 8192
+            max_tokens: maxTokens
           })
         });
 
         if (!res.ok) {
           KeyHealth[healthId] = res.status === 429 ? 'warn' : 'err';
-          if (onStatus) onStatus(`Ключ #${idx + 1} (${prov.title}) вернул ${res.status}, переключаю...`);
+          if (onStatus) onStatus(`Ключ #${idx + 1} (${prov.title}) → ${res.status}, переключаю…`);
           continue;
         }
 
@@ -77,7 +80,7 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
     }
 
     if (!chunkData || !chunkData.choices?.[0]) {
-      throw new Error(`Все ключи для "${prov.title}" исчерпали лимит или недоступны (проверьте VPN / баланс).`);
+      throw new Error(`Все ключи для "${prov.title}" исчерпаны/недоступны (проверьте VPN/баланс).`);
     }
 
     const choice = chunkData.choices[0];
@@ -85,7 +88,7 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
     fullReply += part;
 
     if (choice.finish_reason === 'length') {
-      if (onStatus) onStatus(`Докачиваю длинный ответ (часть ${chunk + 2})...`);
+      if (onStatus) onStatus(`Докачиваю длинный ответ (часть ${chunk + 2})…`);
       messages.push({ role: 'assistant', content: part });
       messages.push({ role: 'user', content: 'Продолжи строго с места обрыва, без повторов.' });
     } else {
@@ -96,11 +99,11 @@ export async function callProvider(providerId, roleKey, history, onStatus) {
   return fullReply;
 }
 
-// Диагностика всех ключей выбранного провайдера
 export async function testProviderKeys(providerId, onUpdate) {
   const prov = Store.state.providers.find((p) => p.id === providerId);
   if (!prov) return;
   const baseUrl = prov.baseUrl.replace(/\/+$/, '');
+  const maxTokens = Number(prov.maxTokens) || 4092;
 
   for (let i = 0; i < prov.apiKeys.length; i++) {
     const healthId = `${providerId}_${i}`;
