@@ -2,264 +2,140 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <!-- Исправление: убран user-scalable=no (доступность, WCAG). -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <!-- Исправление: CSP для ограничения источников. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src https: http:; frame-src 'self';" />
-  <meta name="theme-color" content="#0b1220" />
-  <meta name="description" content="AI Team Aggregator — соло, команда и консилиум ИИ-моделей с трёхконтурным хранилищем." />
-  <!-- Исправление: реальная иконка через data URI вместо нерабочего https://jsdelivr.net. -->
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%230b1220' font-family='sans-serif' font-weight='bold'%3EA%3C/text%3E%3C/svg%3E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e0e10" />
+  <title>AI Chat Aggregator</title>
   <link rel="manifest" href="./manifest.json" />
-  <title>AI Team Aggregator</title>
   <link rel="stylesheet" href="./css/style.css" />
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = 'https://' + 'https://cloudflare.com' + '/ajax/libs/jszip/3.10.1/jszip.min.js';
+      s.defer = true;
+      document.head.appendChild(s);
+    })();
+  </script>
 </head>
 <body>
-  <!-- Боковая навигация (новый интерфейс, заменяет верхнюю панель) -->
-  <aside class="sidebar" id="sidebar" aria-label="Навигация">
-    <div class="brand">
-      <span class="brand-mark">A</span>
-      <span class="brand-text">AI&nbsp;Team</span>
-      <button class="icon-btn sidebar-collapse" id="btnSidebarToggle" title="Свернуть панель" aria-label="Свернуть панель">‹</button>
-    </div>
+  <div class="layout">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-    <nav class="nav-list">
-      <button class="nav-item active" data-view="chat" title="Диалог">
-        <span class="nav-ico">💬</span><span class="nav-label">Диалог</span>
-      </button>
-      <button class="nav-item" data-view="files" title="Файлы проекта">
-        <span class="nav-ico">📂</span><span class="nav-label">Файлы</span>
-        <span class="nav-badge" id="navFilesBadge">0</span>
-      </button>
-      <button class="nav-item" data-view="preview" title="Предпросмотр">
-        <span class="nav-ico">👁️</span><span class="nav-label">Тест</span>
-      </button>
-      <button class="nav-item" data-view="settings" title="Настройки">
-        <span class="nav-ico">⚙️</span><span class="nav-label">Настройки</span>
-      </button>
-    </nav>
-
-    <div class="sidebar-footer">
-      <div class="proj-switch">
-        <label for="projectSelect" class="muted-label">Проект</label>
-        <select id="projectSelect" title="Активный проект" aria-label="Активный проект"></select>
+    <!-- КЛАССИЧЕСКИЙ ЛЕВЫЙ САЙДБАР -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button class="new-chat-btn" id="btnNewChat">
+          <span data-icon="plus" style="display:flex;width:16px;height:16px;"></span>
+          <span>Новый чат</span>
+        </button>
+        <button class="icon-btn mobile-only" id="btnCloseSidebar" data-icon="x" title="Закрыть"></button>
       </div>
-      <button class="ghost-btn" id="btnNewProject" title="Создать проект">+ Новый проект</button>
-    </div>
-  </aside>
 
-  <!-- Основная рабочая зона -->
-  <div class="workspace">
-    <!-- Верхняя строка состояния текущего вида -->
-    <header class="view-bar">
-      <button class="icon-btn menu-open" id="btnMenuOpen" title="Меню" aria-label="Открыть меню">☰</button>
-      <h1 class="view-title" id="viewTitle">Диалог</h1>
-      <div class="view-actions" id="viewActions"></div>
-    </header>
+      <!-- Список чатов -->
+      <div class="chat-list" id="chatList"></div>
 
-    <div class="status-strip" id="statusBar" role="status" aria-live="polite">Готов к работе. Добавьте API-ключи в Настройках.</div>
-
-    <!-- ВИД: Диалог -->
-    <section class="view view-chat active" id="view-chat">
-      <div class="chat-layout">
-        <main class="chat-area" id="chatArea" aria-label="Лента диалога"></main>
-
-        <div class="chat-controls">
-          <div class="control-row">
-            <select id="modeSelect" title="Режим работы" aria-label="Режим работы">
-              <option value="solo">🎯 Solo</option>
-              <option value="chain">🔗 Команда</option>
-              <option value="compare">⚖️ Консилиум</option>
-            </select>
-            <select id="primaryModel" aria-label="Основная модель"></select>
-            <select id="devModel" class="hidden" aria-label="Модель разработчика"></select>
-            <button class="ghost-btn" id="btnClearChat" title="Очистить чат" aria-label="Очистить чат">🧹 Очистить</button>
-          </div>
-          <div class="presets-bar" id="presetsBar" role="toolbar" aria-label="Быстрые пресеты"></div>
-        </div>
-
-        <footer class="input-box">
-          <button class="icon-btn" id="btnVoice" title="Голосовой ввод" aria-label="Голосовой ввод">🎙️</button>
-          <textarea id="promptInput" rows="1" placeholder="Опиши задачу или правку… (Enter — отправить, Shift+Enter — перенос)" aria-label="Поле ввода"></textarea>
-          <button class="primary" id="btnSend" aria-label="Отправить">Отправить ➤</button>
-        </footer>
+      <!-- Прибитый к низу раздел Настройки и Файлы -->
+      <div class="sidebar-footer">
+        <button class="footer-btn" id="btnFiles">
+          <span data-icon="folder" style="display:flex;width:17px;height:17px;"></span>
+          <span>Файлы проекта</span>
+          <span class="badge" id="filesBadge">0/0</span>
+        </button>
+        <button class="footer-btn" id="btnPreview">
+          <span data-icon="play" style="display:flex;width:17px;height:17px;"></span>
+          <span>Предпросмотр</span>
+        </button>
+        <button class="footer-btn" id="btnSettings">
+          <span data-icon="settings" style="display:flex;width:17px;height:17px;"></span>
+          <span>Настройки</span>
+        </button>
       </div>
-    </section>
+    </aside>
 
-    <!-- ВИД: Файлы -->
-    <section class="view view-files" id="view-files">
-      <div class="files-grid">
-        <div class="files-col">
-          <div class="col-head">
-            <h3>1 · Исходники <span class="muted-label" id="projNameLabel"></span></h3>
-            <div class="row-group">
-              <button class="ghost-btn" id="btnUploadFiles">📂 Загрузить</button>
-              <input type="file" id="fileUploader" multiple hidden />
-            </div>
-          </div>
-          <p class="muted-label">Отметьте галочками файлы для контекста ИИ.</p>
-          <div class="file-list" id="projFileList"></div>
-        </div>
-
-        <div class="files-col">
-          <div class="col-head"><h3>2 · Workspace</h3></div>
-          <p class="muted-label">Утверждённая рабочая папка.</p>
-          <div class="file-list" id="workFileList"></div>
-
-          <div class="col-head" style="margin-top:18px"><h3>3 · Бэкапы</h3></div>
-          <p class="muted-label">Снимки по нейросетям.</p>
-          <div class="file-list" id="backupList"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ВИД: Предпросмотр -->
-    <section class="view view-preview" id="view-preview">
-      <div class="preview-controls">
-        <div class="row-group">
-          <select id="previewSource" aria-label="Источник предпросмотра">
-            <option value="projects">Из исходников</option>
-            <option value="workspace">Из workspace</option>
+    <!-- ЦЕНТРАЛЬНАЯ ОБЛАСТЬ ДИАЛОГА -->
+    <main class="main-chat">
+      <header class="chat-header">
+        <div class="header-left">
+          <button class="icon-btn mobile-only" id="btnOpenSidebar" data-icon="menu" title="Чаты"></button>
+          <select id="modeSelect" class="clean-select" title="Режим">
+            <option value="solo">Solo</option>
+            <option value="chain">Команда</option>
+            <option value="compare">Консилиум</option>
           </select>
-          <button class="ghost-btn" id="btnToggleMobile" title="Переключить ПК/смартфон">📱 ПК / Смартфон</button>
+          <select id="primaryModel" class="clean-select" title="Модель"></select>
+          <select id="devModel" class="clean-select" style="display:none" title="Разработчик"></select>
         </div>
-        <div id="previewErrorBox" class="error-box hidden">
-          <span id="previewErrorText"></span>
-          <button class="danger small" id="btnFixError">🩹 Исправить через ИИ</button>
+
+        <div class="header-right">
+          <select id="projectSelect" class="clean-select" title="Активный проект"></select>
+          <button class="icon-btn" id="btnNewProject" data-icon="folderPlus" title="Новая папка проекта"></button>
+        </div>
+      </header>
+
+      <div class="status-line" id="statusBar">Готов к работе</div>
+      <div class="messages-container" id="chatArea"></div>
+
+      <div class="input-wrapper">
+        <div class="presets-row" id="presetsBar"></div>
+        <div class="composer-box">
+          <button class="icon-btn ghost" id="btnVoice" data-icon="mic" title="Голосовой ввод"></button>
+          <textarea id="promptInput" rows="1" placeholder="Напишите сообщение..."></textarea>
+          <button class="send-btn" id="btnSend" data-icon="arrowUp" title="Отправить"></button>
         </div>
       </div>
-      <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts" title="Предпросмотр проекта"></iframe>
-    </section>
-
-    <!-- ВИД: Настройки — 4 аккордеона <details> (свернуты по умолчанию) -->
-    <section class="view view-settings" id="view-settings">
-      <div class="accordions">
-        <details class="acc" id="acc-providers">
-          <summary>🔌 Провайдеры и пулы ключей</summary>
-          <div class="acc-body">
-            <div class="acc-toolbar">
-              <button class="ghost-btn" id="btnAddProvider">＋ Пустой шаблон</button>
-              <select id="quickPreset" aria-label="Быстрый пресет провайдера">
-                <option value="">⚡ Быстрый пресет…</option>
-                <option value="zai">Z.ai (GLM)</option>
-                <option value="gemini">Google Gemini</option>
-                <option value="openrouter">OpenRouter (Free)</option>
-                <option value="groq">Groq</option>
-                <option value="ollama">Ollama (локально)</option>
-              </select>
-            </div>
-            <div id="providersList"></div>
-          </div>
-        </details>
-
-        <details class="acc" id="acc-rules">
-          <summary>📐 Профиль правил проекта</summary>
-          <div class="acc-body">
-            <div class="acc-toolbar">
-              <select id="settingsProfile" aria-label="Профиль правил"></select>
-              <button class="ghost-btn" id="btnNewProfile">＋ Профиль</button>
-              <button class="ghost-btn" id="btnRenameProfile">✏️ Переименовать</button>
-              <button class="ghost-btn danger" id="btnDeleteProfile">🗑️ Удалить</button>
-            </div>
-            <div id="rulesList" class="rules-list"></div>
-            <button class="ghost-btn" id="btnAddRule">＋ Добавить правило</button>
-
-            <details class="sub-acc">
-              <summary>🎭 Системные роли</summary>
-              <div class="acc-body">
-                <label class="muted-label" for="roleArchitect">Архитектор</label>
-                <textarea id="roleArchitect" rows="3" aria-label="Роль архитектора"></textarea>
-                <label class="muted-label" for="roleDeveloper">Разработчик</label>
-                <textarea id="roleDeveloper" rows="3" aria-label="Роль разработчика"></textarea>
-                <label class="muted-label" for="roleUniversal">Одиночный чат (Solo)</label>
-                <textarea id="roleUniversal" rows="3" aria-label="Роль solo"></textarea>
-              </div>
-            </details>
-
-            <details class="sub-acc">
-              <summary>⌨️ Быстрые кнопки-пресеты</summary>
-              <div class="acc-body">
-                <div id="presetsList" class="presets-list"></div>
-                <button class="ghost-btn" id="btnAddPreset">＋ Добавить пресет</button>
-              </div>
-            </details>
-          </div>
-        </details>
-
-        <details class="acc" id="acc-github">
-          <summary>🐙 GitHub</summary>
-          <div class="acc-body">
-            <div class="kv-grid">
-              <label for="ghToken">Personal Access Token</label>
-              <div class="row-group">
-                <input id="ghToken" type="password" placeholder="github_pat_…" />
-                <button class="primary small" id="btnGithubConnect">🔗 Подключить</button>
-              </div>
-              <label for="ghRepo">Репозиторий</label>
-              <select id="ghRepo" aria-label="Репозиторий"><option value="">— выберите —</option></select>
-              <label for="ghBranch">Ветка</label>
-              <select id="ghBranch" aria-label="Ветка"><option value="">—</option></select>
-              <label for="ghPath">Корневая папка (Path)</label>
-              <input id="ghPath" placeholder="(пусто = корень репо)" />
-            </div>
-            <p class="muted-label warn">Токен хранится в localStorage. Для доступа дайте scope repo (classic) или Contents: write (fine-grained).</p>
-
-            <div class="acc-toolbar">
-              <button class="ghost-btn" id="btnGithubPull">📥 Загрузить из GitHub (Pull)</button>
-              <button class="primary" id="btnGithubPush">☁️ Отправить на GitHub (Push)</button>
-            </div>
-            <div class="row-group">
-              <label class="toggle">
-                <input type="checkbox" id="ghAutoPush" />
-                <span>🔄 Авто-пуш при утверждении</span>
-              </label>
-            </div>
-            <label class="muted-label" for="ghCommitMsg">Шаблон сообщения коммита</label>
-            <input id="ghCommitMsg" placeholder="chore(${project}): update ${files}" />
-
-            <details class="sub-acc">
-              <summary>📜 История версий и откат (Time Machine)</summary>
-              <div class="acc-body">
-                <div class="acc-toolbar">
-                  <button class="ghost-btn" id="btnLoadCommits">📜 Загрузить историю коммитов</button>
-                </div>
-                <div id="commitsList" class="commits-list"></div>
-              </div>
-            </details>
-          </div>
-        </details>
-
-        <details class="acc" id="acc-data">
-          <summary>💾 Данные и резервное копирование</summary>
-          <div class="acc-body">
-            <div class="acc-toolbar">
-              <label class="toggle">
-                <input type="checkbox" id="exportSecrets" />
-                <span>Включать API-ключи и GitHub-токен в файл экспорта</span>
-              </label>
-            </div>
-            <div class="acc-toolbar">
-              <button class="ghost-btn" id="btnExportCfg">⬇️ Экспорт JSON</button>
-              <button class="ghost-btn" id="btnImportCfg">⬆️ Импорт JSON</button>
-              <input type="file" id="cfgUploader" accept=".json" hidden />
-              <button class="ghost-btn" id="btnZip">📦 Скачать ZIP</button>
-              <button class="ghost-btn danger" id="btnReset">♻️ Сброс до заводских настроек</button>
-            </div>
-          </div>
-        </details>
-      </div>
-    </section>
+    </main>
   </div>
 
-  <!-- Модальное окно: Diff сравнение -->
-  <div class="modal" id="diffModal" role="dialog" aria-modal="true" aria-labelledby="diffTitle">
+  <!-- Модальное окно: Менеджер 3 папок -->
+  <div class="modal" id="filesModal">
     <div class="modal-content">
       <div class="modal-head">
-        <span id="diffTitle">🔍 Сравнение изменений (Diff)</span>
-        <button class="icon-btn close-modal" aria-label="Закрыть">✕</button>
+        <span>Файлы проекта (Projects / Workspace / Backups)</span>
+        <button class="icon-btn close-modal" data-icon="x"></button>
+      </div>
+      <div class="modal-body" id="filesModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Настройки (4 аккордеона) -->
+  <div class="modal" id="settingsModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>Настройки агрегатора</span>
+        <button class="icon-btn close-modal" data-icon="x"></button>
+      </div>
+      <div class="modal-body" id="settingsModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Предпросмотр -->
+  <div class="modal" id="previewModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>Live-предпросмотр</span>
+        <div class="row-group">
+          <button class="btn-sm" id="btnToggleMobile">ПК / Смартфон</button>
+          <button class="icon-btn close-modal" data-icon="x"></button>
+        </div>
       </div>
       <div class="modal-body">
-        <pre id="diffBody" class="diff-body"></pre>
+        <div id="previewErrorBox" class="error-banner" style="display:none;">
+          <span id="previewErrorText"></span>
+          <button class="btn-sm btn-danger" id="btnFixError">Исправить через ИИ</button>
+        </div>
+        <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно: Diff -->
+  <div class="modal" id="diffModal">
+    <div class="modal-content">
+      <div class="modal-head">
+        <span>Сравнение изменений (Diff)</span>
+        <button class="icon-btn close-modal" data-icon="x"></button>
+      </div>
+      <div class="modal-body">
+        <pre id="diffBody" style="font-size:12px; overflow-x:auto;"></pre>
       </div>
     </div>
   </div>
