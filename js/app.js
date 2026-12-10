@@ -12,6 +12,10 @@ let lastPreviewError = '';
 
 const $ = (id) => document.getElementById(id) || {};
 
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function loadChats() {
   try {
     chats = JSON.parse(localStorage.getItem(CHATS_KEY) || '[]');
@@ -83,7 +87,7 @@ function renderActiveMessages() {
 
 function renderSelectors() {
   $('projectSelect').innerHTML = Object.keys(Store.state.projects)
-    .map((p) => `<option value="${p}" ${p === Store.state.activeProject ? 'selected' : ''}>${p}</option>`)
+    .map((p) => `<option value="${escapeHtml(p)}" ${p === Store.state.activeProject ? 'selected' : ''}>${escapeHtml(p)}</option>`)
     .join('');
 
   const enabledProvs = Store.state.providers.filter((p) => p.enabled !== false);
@@ -104,7 +108,7 @@ function appendMessageToDOM(roleClass, title, text, modelTitle = '', timeStr = '
   const card = document.createElement('div');
   card.className = `msg ${roleClass}`;
   const files = extractFiles(text);
-  const cleanText = text.replace(/### ФАЙЛ:[^\n]+\n```[\s\S]*?```/g, '').trim();
+  const cleanText = text.replace(/### ФАЙЛ:[^\n]+\n```[\s\(\S\)]*?```/g, '').trim();
 
   card.innerHTML = `
     <div class="msg-header"><span>${escapeHtml(title)}</span><span>${timeStr}</span></div>
@@ -157,7 +161,6 @@ function appendMessageToDOM(roleClass, title, text, modelTitle = '', timeStr = '
   $('chatArea').appendChild(card);
   $('chatArea').scrollTop = $('chatArea').scrollHeight;
 }
-
 function pushMessage(roleClass, title, text, modelTitle = '') {
   const chat = getActiveChat();
   const timeStr = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -168,10 +171,6 @@ function pushMessage(roleClass, title, text, modelTitle = '') {
   }
   saveChats();
   appendMessageToDOM(roleClass, title, text, modelTitle, timeStr);
-}
-
-function escapeHtml(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 async function handleSend() {
@@ -254,97 +253,113 @@ function renderFilesModal() {
   if (!projEntries.length) html += `<p style="color:var(--text-muted)">Папка пуста.</p>`;
   projEntries.forEach(([path, info]) => {
     html += `
-Удалить
+      <div class="row-group" style="justify-content:space-between; background:var(--bg-main); padding:6px 10px; border-radius:8px;">
+        <label class="row-group">
+          <input type="checkbox" class="chk-ctx" data-path="${escapeHtml(path)}" ${info.selected ? 'checked' : ''} style="width:auto;" />
+          <span>${escapeHtml(path)}</span>
+        </label>
+        <button class="small danger btn-del-proj" data-path="${escapeHtml(path)}">Удалить</button>
+      </div>
+    `;
+  });
 
-`;
-});
-html += <h4>2. Утвержденная рабочая папка (workspace/${escapeHtml(pName)}/):</h4>;
-const workEntries = Object.entries(work);
-html += workEntries.length
-? workEntries.map(([path]) => <span class="badge" style="display:inline-block; margin:2px;">✅ ${escapeHtml(path)}</span>).join('')
-: <p style="color:var(--text-muted)">Нет утвержденных файлов.</p>;
-html += <h4>3. Бэкапы по нейросетям (backups/):</h4>;
-Object.entries(Store.state.backups).forEach(([model, list]) => {
-html += <div style="font-size:12px; color:var(--text-muted)">📦 <b>${escapeHtml(model)}</b>: версий — ${list.length}</div>;
-});
-$('filesModalBody').innerHTML = html;
-$('btnUploadFiles').onclick = () => $('fileUploader').click();
-$('fileUploader').onchange = async (e) => {
-for (const file of e.target.files) Store.saveToProject(file.name, await file.text(), true);
-renderSelectors();
-renderFilesModal();
-};
-document.querySelectorAll('.chk-ctx').forEach((chk) => {
-chk.onchange = (e) => { proj.files[e.target.dataset.path].selected = e.target.checked; Store.save(); renderSelectors(); };
-});
-document.querySelectorAll('.btn-del-proj').forEach((btn) => {
-btn.onclick = (e) => { delete proj.files[e.target.dataset.path]; Store.save(); renderSelectors(); renderFilesModal(); };
-});
+  html += `<h4>2. Утвержденная рабочая папка (workspace/${escapeHtml(pName)}/):</h4>`;
+  const workEntries = Object.entries(work);
+  html += workEntries.length
+    ? workEntries.map(([path]) => `<span class="badge" style="display:inline-block; margin:2px;">✅ ${escapeHtml(path)}</span>`).join('')
+    : `<p style="color:var(--text-muted)">Нет утвержденных файлов.</p>`;
+
+  html += `<h4>3. Бэкапы по нейросетям (backups/):</h4>`;
+  Object.entries(Store.state.backups).forEach(([model, list]) => {
+    html += `<div style="font-size:12px; color:var(--text-muted)">📦 <b>${escapeHtml(model)}</b>: версий — ${list.length}</div>`;
+  });
+
+  $('filesModalBody').innerHTML = html;
+  $('btnUploadFiles').onclick = () => $('fileUploader').click();
+  $('fileUploader').onchange = async (e) => {
+    for (const file of e.target.files) Store.saveToProject(file.name, await file.text(), true);
+    renderSelectors();
+    renderFilesModal();
+  };
+  document.querySelectorAll('.chk-ctx').forEach((chk) => {
+    chk.onchange = (e) => { proj.files[e.target.dataset.path].selected = e.target.checked; Store.save(); renderSelectors(); };
+  });
+  document.querySelectorAll('.btn-del-proj').forEach((btn) => {
+    btn.onclick = (e) => { delete proj.files[e.target.dataset.path]; Store.save(); renderSelectors(); renderFilesModal(); };
+  });
 }
+
 function bindEvents() {
-$('btnOpenSidebar').onclick = openSidebar;
-$('btnCloseSidebar').onclick = closeSidebar;
-$('sidebarBackdrop').onclick = closeSidebar;
-$('btnNewChat').onclick = () => createNewChat(true);
-$('modeSelect').onchange = (e) => { $('devModel').style.display = e.target.value === 'chain' ? 'inline-block' : 'none'; };
-$('projectSelect').onchange = (e) => { Store.state.activeProject = e.target.value; Store.save(); renderSelectors(); };
-$('btnNewProject').onclick = () => {
-const name = prompt('Имя новой папки проекта (латиницей):');
-if (name && name.trim()) {
-const clean = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-Store.state.activeProject = clean;
-Store.ensureProject(clean);
-Store.save();
-renderSelectors();
+  $('btnOpenSidebar').onclick = openSidebar;
+  $('btnCloseSidebar').onclick = closeSidebar;
+  $('sidebarBackdrop').onclick = closeSidebar;
+  $('btnNewChat').onclick = () => createNewChat(true);
+
+  $('modeSelect').onchange = (e) => { $('devModel').style.display = e.target.value === 'chain' ? 'inline-block' : 'none'; };
+  $('projectSelect').onchange = (e) => { Store.state.activeProject = e.target.value; Store.save(); renderSelectors(); };
+  $('btnNewProject').onclick = () => {
+    const name = prompt('Имя новой папки проекта (латиницей):');
+    if (name && name.trim()) {
+      const clean = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      Store.state.activeProject = clean;
+      Store.ensureProject(clean);
+      Store.save();
+      renderSelectors();
+    }
+  };
+
+  $('btnSend').onclick = handleSend;
+  $('promptInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
+  $('presetsBar').innerHTML = Store.state.presets.map((p, i) => `<button data-preset="${i}">${escapeHtml(p.label)}</button>`).join('');
+  $('presetsBar').onclick = (e) => {
+    const idx = e.target.dataset?.preset;
+    if (idx !== undefined) { $('promptInput').value = Store.state.presets[idx].text; $('promptInput').focus(); }
+  };
+
+  $('btnVoice').onclick = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return alert('Голосовой ввод не поддерживается браузером.');
+    const rec = new SpeechRec();
+    rec.lang = 'ru-RU';
+    rec.onresult = (e) => ($('promptInput').value += ' ' + e.results[0][0].transcript);
+    rec.start();
+  };
+
+  $('btnFiles').onclick = () => { closeSidebar(); renderFilesModal(); $('filesModal').classList.add('open'); };
+  $('btnSettings').onclick = () => {
+    closeSidebar();
+    renderSettingsAccordion($('settingsModalBody'), renderSelectors);
+    $('settingsModal').classList.add('open');
+  };
+
+  $('btnPreview').onclick = () => {
+    closeSidebar();
+    lastPreviewError = '';
+    $('previewErrorBox').style.display = 'none';
+    $('previewFrame').srcdoc = buildPreviewHtml('projects');
+    $('previewModal').classList.add('open');
+  };
+  $('btnToggleMobile').onclick = () => $('previewFrame').classList.toggle('mobile');
+  window.addEventListener('message', (e) => {
+    if (e.data?.type === 'PREVIEW_ERROR') {
+      lastPreviewError = e.data.error;
+      $('previewErrorText').textContent = lastPreviewError;
+      $('previewErrorBox').style.display = 'flex';
+    }
+  });
+  $('btnFixError').onclick = () => {
+    $('previewModal').classList.remove('open');
+    $('promptInput').value = `В песочнице возникла ошибка JS: "${lastPreviewError}". Исправь её в файлах проекта.`;
+    handleSend();
+  };
+
+  document.querySelectorAll('.close-modal').forEach((btn) => {
+    if (!btn.closest('#settingsModal')) {
+      btn.onclick = () => btn.closest('.modal').classList.remove('open');
+    }
+  });
 }
-};
-$('btnSend').onclick = handleSend;
-$('promptInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
-$('presetsBar').innerHTML = Store.state.presets.map((p, i) => <button data-preset="${i}">${escapeHtml(p.label)}</button>).join('');
-$('presetsBar').onclick = (e) => {
-const idx = e.target.dataset?.preset;
-if (idx !== undefined) { $('promptInput').value = Store.state.presets[idx].text; $('promptInput').focus(); }
-};
-$('btnVoice').onclick = () => {
-const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SpeechRec) return alert('Голосовой ввод не поддерживается браузером.');
-const rec = new SpeechRec();
-rec.lang = 'ru-RU';
-rec.onresult = (e) => ($('promptInput').value += ' ' + e.results[0][0].transcript);
-rec.start();
-};
-$('btnFiles').onclick = () => { closeSidebar(); renderFilesModal(); $('filesModal').classList.add('open'); };
-$('btnSettings').onclick = () => {
-closeSidebar();
-renderSettingsAccordion($('settingsModalBody'), renderSelectors);
-$('settingsModal').classList.add('open');
-};
-$('btnPreview').onclick = () => {
-closeSidebar();
-lastPreviewError = '';
-$('previewErrorBox').style.display = 'none';
-$('previewFrame').srcdoc = buildPreviewHtml('projects');
-$('previewModal').classList.add('open');
-};
-$('btnToggleMobile').onclick = () => $('previewFrame').classList.toggle('mobile');
-window.addEventListener('message', (e) => {
-if (e.data?.type === 'PREVIEW_ERROR') {
-lastPreviewError = e.data.error;
-$('previewErrorText').textContent = lastPreviewError;
-$('previewErrorBox').style.display = 'flex';
-}
-});
-$('btnFixError').onclick = () => {
-$('previewModal').classList.remove('open');
-$('promptInput').value = В песочнице возникла ошибка JS: "${lastPreviewError}". Исправь её в файлах проекта.;
-handleSend();
-};
-document.querySelectorAll('.close-modal').forEach((btn) => {
-if (!btn.closest('#settingsModal')) {
-btn.onclick = () => btn.closest('.modal').classList.remove('open');
-}
-});
-}
+
 Store.init();
 loadChats();
 renderSelectors();
@@ -353,5 +368,5 @@ renderActiveMessages();
 bindEvents();
 renderIcons();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
