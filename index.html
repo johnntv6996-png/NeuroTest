@@ -2,65 +2,125 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
   <title>AI Team Aggregator</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://googleapis.com" />
+  <link rel="preconnect" href="https://gstatic.com" crossorigin />
   <link href="https://googleapis.com" rel="stylesheet" />
   <link rel="stylesheet" href="./css/style.css" />
+  <script src="https://unpkg.com" defer></script>
   <script src="https://jsdelivr.net" defer></script>
 </head>
 <body>
-  <!-- Верхняя панель управления -->
-  <header class="topbar">
-    <div class="row-group">
-      <select id="projectSelect" title="Активный проект"></select>
-      <button class="small" id="btnNewProject" title="Создать папку проекта">+ Проект</button>
-      <button class="small" id="btnFiles">📂 Файлы <span class="badge" id="filesBadge">0/0</span></button>
-      <button class="small" id="btnPreview">👁️ Тест</button>
+  <div class="app-shell">
+    <!-- Жесткая верхняя панель (52px) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <select id="projectSelect" class="select-pill" aria-label="Активный проект"></select>
+        <button class="icon-btn" id="btnNewProject" title="Новый проект">
+          <i data-lucide="folder-plus"></i>
+        </button>
+      </div>
+
+      <div class="topbar-center" id="statusBar">Готов к работе</div>
+
+      <div class="topbar-right">
+        <select id="modeSelect" class="select-pill" aria-label="Режим работы">
+          <option value="solo">Solo</option>
+          <option value="chain">Команда</option>
+          <option value="compare">Консилиум</option>
+        </select>
+        <select id="primaryModel" class="select-pill model-select" aria-label="Основная модель"></select>
+        <select id="devModel" class="select-pill model-select" style="display:none" aria-label="Модель разработчика"></select>
+      </div>
+    </header>
+
+    <!-- Основная рабочая зона (на ПК: сайдбар + чат, на телефоне: чат на всю ширину) -->
+    <div class="workspace-grid">
+      <!-- Боковая панель управления (на ПК закреплена слева, на телефоне вызывается из нижнего меню) -->
+      <aside class="sidebar" id="desktopSidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-title">Управление проектом</div>
+          <button class="nav-btn" id="btnFiles">
+            <i data-lucide="folders"></i>
+            <span>Папки и файлы</span>
+            <span class="badge" id="filesBadge">0/0</span>
+          </button>
+          <button class="nav-btn" id="btnPreview">
+            <i data-lucide="play"></i>
+            <span>Live-предпросмотр</span>
+          </button>
+          <button class="nav-btn" id="btnClearChat">
+            <i data-lucide="eraser"></i>
+            <span>Очистить диалог</span>
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">Система</div>
+          <button class="nav-btn" id="btnSettings">
+            <i data-lucide="sliders-horizontal"></i>
+            <span>Ключи, правила и GitHub</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Центральная колонка чата -->
+      <main class="chat-column">
+        <div class="chat-area" id="chatArea"></div>
+
+        <!-- Горизонтальная лента быстрых пресетов -->
+        <div class="presets-bar" id="presetsBar"></div>
+
+        <!-- Зона ввода сообщения -->
+        <div class="composer">
+          <button class="icon-btn voice-btn" id="btnVoice" title="Голосовой ввод">
+            <i data-lucide="mic"></i>
+          </button>
+          <textarea id="promptInput" rows="1" placeholder="Опиши задачу или правку..."></textarea>
+          <button class="send-btn" id="btnSend" title="Отправить">
+            <i data-lucide="arrow-up"></i>
+          </button>
+        </div>
+      </main>
     </div>
 
-    <div class="row-group">
-      <select id="modeSelect" title="Режим работы">
-        <option value="solo">🎯 Solo</option>
-        <option value="chain">🔗 Команда</option>
-        <option value="compare">⚖️ Консилиум</option>
-      </select>
-      <select id="primaryModel"></select>
-      <select id="devModel" style="display:none"></select>
-      <button class="small" id="btnClearChat" title="Очистить чат">🧹</button>
-      <button class="small" id="btnSettings" title="Настройки и ключи">⚙️</button>
-    </div>
-  </header>
-
-  <!-- Статус-бар -->
-  <div id="statusBar" style="padding:4px 12px; font-size:12px; color:var(--muted); background:var(--bg); border-bottom:1px solid var(--border);">
-    Готов к работе
+    <!-- Нижняя панель навигации строго для смартфонов (Thumb-Zone) -->
+    <nav class="mobile-dock">
+      <button class="dock-btn active" onclick="document.getElementById('chatArea').scrollTop = document.getElementById('chatArea').scrollHeight">
+        <i data-lucide="message-square"></i>
+        <span>Чат</span>
+      </button>
+      <button class="dock-btn" onclick="document.getElementById('btnFiles').click()">
+        <i data-lucide="folders"></i>
+        <span>Файлы</span>
+      </button>
+      <button class="dock-btn" onclick="document.getElementById('btnPreview').click()">
+        <i data-lucide="play"></i>
+        <span>Тест</span>
+      </button>
+      <button class="dock-btn" onclick="document.getElementById('btnClearChat').click()">
+        <i data-lucide="eraser"></i>
+        <span>Сброс</span>
+      </button>
+      <button class="dock-btn" onclick="document.getElementById('btnSettings').click()">
+        <i data-lucide="settings"></i>
+        <span>Настройки</span>
+      </button>
+    </nav>
   </div>
-
-  <!-- Лента диалога -->
-  <main class="chat-area" id="chatArea"></main>
-
-  <!-- Быстрые пресеты -->
-  <div class="presets-bar" id="presetsBar"></div>
-
-  <!-- Нижняя панель ввода -->
-  <footer class="input-box">
-    <button id="btnVoice" title="Голосовой ввод">🎙️</button>
-    <textarea id="promptInput" rows="1" placeholder="Опиши задачу или правку..."></textarea>
-    <button class="primary" id="btnSend">➤</button>
-  </footer>
 
   <!-- Модальное окно: 3 папки (Projects / Workspace / Backups) -->
   <div class="modal" id="filesModal">
     <div class="modal-content">
       <div class="modal-head">
-        <span>📂 Менеджер папок проекта</span>
+        <span>Менеджер папок проекта</span>
         <div class="row-group">
-          <button class="small success" id="btnZip">📦 Скачать ZIP</button>
-          <button class="small" id="btnGithubPush">☁️ Пуш на GitHub</button>
-          <button class="small close-modal">✕</button>
+          <button class="btn-sm btn-success" id="btnZip">Скачать ZIP</button>
+          <button class="btn-sm" id="btnGithubPush">Пуш в GitHub</button>
+          <button class="icon-btn close-modal"><i data-lucide="x"></i></button>
         </div>
       </div>
       <div class="modal-body" id="filesModalBody"></div>
@@ -71,12 +131,12 @@
   <div class="modal" id="settingsModal">
     <div class="modal-content">
       <div class="modal-head">
-        <span>⚙️ Настройки агрегатора</span>
+        <span>Настройки агрегатора</span>
         <div class="row-group">
-          <button class="small" id="btnExportCfg">⬇️ Экспорт JSON</button>
-          <button class="small" id="btnImportCfg">⬆️ Импорт JSON</button>
+          <button class="btn-sm" id="btnExportCfg">Экспорт JSON</button>
+          <button class="btn-sm" id="btnImportCfg">Импорт JSON</button>
           <input type="file" id="cfgUploader" accept=".json" hidden />
-          <button class="small close-modal">✕</button>
+          <button class="icon-btn close-modal"><i data-lucide="x"></i></button>
         </div>
       </div>
       <div class="modal-body" id="settingsModalBody"></div>
@@ -87,16 +147,16 @@
   <div class="modal" id="previewModal">
     <div class="modal-content">
       <div class="modal-head">
-        <span>👁️ Live-предпросмотр</span>
+        <span>Live-предпросмотр</span>
         <div class="row-group">
-          <button class="small" id="btnToggleMobile">📱 ПК / Смартфон</button>
-          <button class="small close-modal">✕</button>
+          <button class="btn-sm" id="btnToggleMobile">ПК / Смартфон</button>
+          <button class="icon-btn close-modal"><i data-lucide="x"></i></button>
         </div>
       </div>
       <div class="modal-body">
-        <div id="previewErrorBox" style="display:none; justify-content:space-between; align-items:center; background:#450a0a; padding:8px; border-radius:8px; font-size:12px;">
+        <div id="previewErrorBox" class="error-banner" style="display:none;">
           <span id="previewErrorText"></span>
-          <button class="small danger" id="btnFixError">🩹 Исправить через ИИ</button>
+          <button class="btn-sm btn-danger" id="btnFixError">Исправить через ИИ</button>
         </div>
         <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts"></iframe>
       </div>
@@ -107,15 +167,20 @@
   <div class="modal" id="diffModal">
     <div class="modal-content">
       <div class="modal-head">
-        <span>🔍 Сравнение изменений (Diff)</span>
-        <button class="small close-modal">✕</button>
+        <span>Сравнение изменений (Diff)</span>
+        <button class="icon-btn close-modal"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
-        <pre id="diffBody" style="font-size:12px; overflow-x:auto;"></pre>
+        <pre id="diffBody" class="code-diff"></pre>
       </div>
     </div>
   </div>
 
   <script type="module" src="./js/app.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
+    });
+  </script>
 </body>
 </html>
