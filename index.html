@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#090d16" />
-  <title>AI Team Aggregator</title>
+  <meta name="theme-color" content="#0f1117" />
+  <title>AI Chat Aggregator</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://googleapis.com" />
   <link rel="preconnect" href="https://gstatic.com" crossorigin />
@@ -14,112 +14,98 @@
   <script src="https://jsdelivr.net" defer></script>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Жесткая верхняя панель (52px) -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <select id="projectSelect" class="select-pill" aria-label="Активный проект"></select>
-        <button class="icon-btn" id="btnNewProject" title="Новый проект">
-          <i data-lucide="folder-plus"></i>
+  <div class="layout">
+    <!-- Затемнение фона при открытии сайдбара на смартфоне -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- КЛАССИЧЕСКИЙ ЛЕВЫЙ САЙДБАР (ЧАТЫ + НАСТРОЙКИ ВНИЗУ) -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button class="new-chat-btn" id="btnNewChat">
+          <i data-lucide="plus"></i>
+          <span>Новый чат</span>
+        </button>
+        <button class="icon-btn mobile-only" id="btnCloseSidebar" title="Закрыть меню">
+          <i data-lucide="x"></i>
         </button>
       </div>
 
-      <div class="topbar-center" id="statusBar">Готов к работе</div>
+      <!-- Список чатов -->
+      <div class="chat-list" id="chatList"></div>
 
-      <div class="topbar-right">
-        <select id="modeSelect" class="select-pill" aria-label="Режим работы">
-          <option value="solo">Solo</option>
-          <option value="chain">Команда</option>
-          <option value="compare">Консилиум</option>
-        </select>
-        <select id="primaryModel" class="select-pill model-select" aria-label="Основная модель"></select>
-        <select id="devModel" class="select-pill model-select" style="display:none" aria-label="Модель разработчика"></select>
+      <!-- Прибитый к низу раздел Настройки и Файлы -->
+      <div class="sidebar-footer">
+        <button class="footer-btn" id="btnFiles">
+          <i data-lucide="folder-kanban"></i>
+          <span>Файлы проекта</span>
+          <span class="badge" id="filesBadge">0/0</span>
+        </button>
+        <button class="footer-btn" id="btnPreview">
+          <i data-lucide="play"></i>
+          <span>Предпросмотр</span>
+        </button>
+        <button class="footer-btn" id="btnSettings">
+          <i data-lucide="settings"></i>
+          <span>Настройки</span>
+        </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- Основная рабочая зона (на ПК: сайдбар + чат, на телефоне: чат на всю ширину) -->
-    <div class="workspace-grid">
-      <!-- Боковая панель управления (на ПК закреплена слева, на телефоне вызывается из нижнего меню) -->
-      <aside class="sidebar" id="desktopSidebar">
-        <div class="sidebar-section">
-          <div class="sidebar-title">Управление проектом</div>
-          <button class="nav-btn" id="btnFiles">
-            <i data-lucide="folders"></i>
-            <span>Папки и файлы</span>
-            <span class="badge" id="filesBadge">0/0</span>
+    <!-- ЦЕНТРАЛЬНАЯ ОБЛАСТЬ ДИАЛОГА -->
+    <main class="main-chat">
+      <!-- Минималистичная верхняя шапка -->
+      <header class="chat-header">
+        <div class="header-left">
+          <button class="icon-btn mobile-only" id="btnOpenSidebar" title="Чаты">
+            <i data-lucide="menu"></i>
           </button>
-          <button class="nav-btn" id="btnPreview">
-            <i data-lucide="play"></i>
-            <span>Live-предпросмотр</span>
-          </button>
-          <button class="nav-btn" id="btnClearChat">
-            <i data-lucide="eraser"></i>
-            <span>Очистить диалог</span>
-          </button>
+          <select id="modeSelect" class="clean-select" title="Режим">
+            <option value="solo">Solo</option>
+            <option value="chain">Команда</option>
+            <option value="compare">Консилиум</option>
+          </select>
+          <select id="primaryModel" class="clean-select" title="Модель"></select>
+          <select id="devModel" class="clean-select" style="display:none" title="Разработчик"></select>
         </div>
 
-        <div class="sidebar-section">
-          <div class="sidebar-title">Система</div>
-          <button class="nav-btn" id="btnSettings">
-            <i data-lucide="sliders-horizontal"></i>
-            <span>Ключи, правила и GitHub</span>
+        <div class="header-right">
+          <select id="projectSelect" class="clean-select" title="Активный проект"></select>
+          <button class="icon-btn" id="btnNewProject" title="Новая папка проекта">
+            <i data-lucide="folder-plus"></i>
           </button>
         </div>
-      </aside>
+      </header>
 
-      <!-- Центральная колонка чата -->
-      <main class="chat-column">
-        <div class="chat-area" id="chatArea"></div>
+      <!-- Тонкая строка статуса -->
+      <div class="status-line" id="statusBar">Готов к работе</div>
 
-        <!-- Горизонтальная лента быстрых пресетов -->
-        <div class="presets-bar" id="presetsBar"></div>
+      <!-- Лента сообщений -->
+      <div class="messages-container" id="chatArea"></div>
 
-        <!-- Зона ввода сообщения -->
-        <div class="composer">
-          <button class="icon-btn voice-btn" id="btnVoice" title="Голосовой ввод">
+      <!-- Нижний блок ввода как в ChatGPT/DeepSeek -->
+      <div class="input-wrapper">
+        <div class="presets-row" id="presetsBar"></div>
+        <div class="composer-box">
+          <button class="icon-btn ghost" id="btnVoice" title="Голосовой ввод">
             <i data-lucide="mic"></i>
           </button>
-          <textarea id="promptInput" rows="1" placeholder="Опиши задачу или правку..."></textarea>
+          <textarea id="promptInput" rows="1" placeholder="Напишите сообщение..."></textarea>
           <button class="send-btn" id="btnSend" title="Отправить">
             <i data-lucide="arrow-up"></i>
           </button>
         </div>
-      </main>
-    </div>
-
-    <!-- Нижняя панель навигации строго для смартфонов (Thumb-Zone) -->
-    <nav class="mobile-dock">
-      <button class="dock-btn active" onclick="document.getElementById('chatArea').scrollTop = document.getElementById('chatArea').scrollHeight">
-        <i data-lucide="message-square"></i>
-        <span>Чат</span>
-      </button>
-      <button class="dock-btn" onclick="document.getElementById('btnFiles').click()">
-        <i data-lucide="folders"></i>
-        <span>Файлы</span>
-      </button>
-      <button class="dock-btn" onclick="document.getElementById('btnPreview').click()">
-        <i data-lucide="play"></i>
-        <span>Тест</span>
-      </button>
-      <button class="dock-btn" onclick="document.getElementById('btnClearChat').click()">
-        <i data-lucide="eraser"></i>
-        <span>Сброс</span>
-      </button>
-      <button class="dock-btn" onclick="document.getElementById('btnSettings').click()">
-        <i data-lucide="settings"></i>
-        <span>Настройки</span>
-      </button>
-    </nav>
+      </div>
+    </main>
   </div>
 
-  <!-- Модальное окно: 3 папки (Projects / Workspace / Backups) -->
+  <!-- Модальное окно: Менеджер 3 папок (Projects / Workspace / Backups) -->
   <div class="modal" id="filesModal">
     <div class="modal-content">
       <div class="modal-head">
-        <span>Менеджер папок проекта</span>
+        <span>Файлы проекта (Projects / Workspace / Backups)</span>
         <div class="row-group">
           <button class="btn-sm btn-success" id="btnZip">Скачать ZIP</button>
-          <button class="btn-sm" id="btnGithubPush">Пуш в GitHub</button>
+          <button class="btn-sm" id="btnGithubPush">Пуш на GitHub</button>
           <button class="icon-btn close-modal"><i data-lucide="x"></i></button>
         </div>
       </div>
@@ -127,7 +113,7 @@
     </div>
   </div>
 
-  <!-- Модальное окно: Настройки, пулы ключей и конфиг -->
+  <!-- Модальное окно: Настройки -->
   <div class="modal" id="settingsModal">
     <div class="modal-content">
       <div class="modal-head">
@@ -143,7 +129,7 @@
     </div>
   </div>
 
-  <!-- Модальное окно: Live-предпросмотр -->
+  <!-- Модальное окно: Предпросмотр -->
   <div class="modal" id="previewModal">
     <div class="modal-content">
       <div class="modal-head">
@@ -163,7 +149,7 @@
     </div>
   </div>
 
-  <!-- Модальное окно: Diff сравнение -->
+  <!-- Модальное окно: Diff -->
   <div class="modal" id="diffModal">
     <div class="modal-content">
       <div class="modal-head">
@@ -171,7 +157,7 @@
         <button class="icon-btn close-modal"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
-        <pre id="diffBody" class="code-diff"></pre>
+        <pre id="diffBody" style="font-size:12px; overflow-x:auto;"></pre>
       </div>
     </div>
   </div>
