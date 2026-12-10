@@ -371,118 +371,109 @@ function bindAccordionEvents(container, onSettingsChanged) {
     Store.state.github.repo = container.querySelector('#ghRepoSelect').value.trim();
     Store.state.github.branch = container.querySelector('#ghBranchSelect').value.trim() || 'main';
     Store.state.github.rootPath = container.querySelector('#ghRootPath').value.trim();
-    Store.state.github.autoPush = container.querySelector('#ghAutoPush').checked;
-    Store.save();
-  };
-
-  container.querySelector('#btnGhConnect').onclick = async () => {
-    saveGhFields();
-    try {
-      ghRepos = await GitHubService.fetchRepos();
-      if (!Store.state.github.repo && ghRepos.length) Store.state.github.repo = ghRepos[0];
-      if (Store.state.github.repo) ghBranches = await GitHubService.fetchBranches(Store.state.github.repo);
-      Store.save();
-      rerender();
-    } catch (e) {
-      alert(e.message);
-    }
-  };
-
-  container.querySelector('#ghRepoSelect').onchange = async (e) => {
-    Store.state.github.repo = e.target.value;
-    Store.save();
-    try {
-      ghBranches = await GitHubService.fetchBranches(e.target.value);
-      rerender();
-    } catch {}
-  };
-
-  container.querySelector('#btnGhPull').onclick = async () => {
-    saveGhFields();
-    try {
-      const cnt = await GitHubService.pullTreeToProject();
-      if (onSettingsChanged) onSettingsChanged();
-      alert(`Загружено файлов из GitHub в projects/${Store.state.activeProject}/: ${cnt}`);
-    } catch (e) {
-      alert(e.message);
-    }
-  };
-
-  container.querySelector('#btnGhPush').onclick = async () => {
-    saveGhFields();
-    const msg = prompt('Текст коммита:', `Update ${Store.state.activeProject}`);
-    if (!msg) return;
-    try {
-      const sha = await GitHubService.pushWorkspaceSingleCommit(msg);
-      alert(`Успешно отправлено одним коммитом [${sha}]!`);
-    } catch (e) {
-      alert(e.message);
-    }
-  };
-
-  container.querySelector('#btnGhHistory').onclick = async () => {
-    saveGhFields();
-    try {
-      ghCommits = await GitHubService.fetchCommits();
-      rerender();
-    } catch (e) {
-      alert(e.message);
-    }
-  };
-
-  container.querySelectorAll('.btn-gh-checkout').forEach((btn) => {
-    btn.onclick = async () => {
-      try {
-        const cnt = await GitHubService.pullTreeToProject(btn.dataset.sha);
-        if (onSettingsChanged) onSettingsChanged();
-        alert(`Файлы из коммита ${btn.dataset.sha.slice(0, 7)} загружены в projects/ (${cnt} шт.)`);
-      } catch (e) {
-        alert(e.message);
-      }
-    };
-  });
-
-  container.querySelectorAll('.btn-gh-rollback').forEach((btn) => {
-    btn.onclick = async () => {
-      if (!confirm(`Откатить всю ветку ${Store.state.github.branch} к коммиту ${btn.dataset.sha.slice(0, 7)}?`)) return;
-      try {
-        const newSha = await GitHubService.rollbackBranchToCommit(btn.dataset.sha);
-        alert(`Ветка успешно откачена (создан коммит [${newSha}])!`);
-      } catch (e) {
-        alert(e.message);
-      }
-    };
-  });
-
-  // Блок 4: Данные
-  container.querySelector('#btnCfgExport').onclick = () => {
-    saveProvidersFromDOM(container);
-    saveRulesAndRoles();
-    saveGhFields();
-    Store.exportConfig(container.querySelector('#chkExportKeys').checked);
-  };
-  container.querySelector('#btnCfgImport').onclick = () => container.querySelector('#hiddenCfgFile').click();
-  container.querySelector('#hiddenCfgFile').onchange = async (e) => {
-    if (e.target.files[0]) {
-      await Store.importConfig(e.target.files[0]);
-      rerender();
-      alert('Настройки импортированы!');
-    }
-  };
-  container.querySelector('#btnBundleZip').onclick = () => Store.downloadZip().catch((e) => alert(e.message));
-  container.querySelector('#btnFactoryReset').onclick = () => {
-    if (confirm('Точно сбросить все настройки, ключи и проекты до заводских?')) {
-      Store.resetDefaults();
-      rerender();
-    }
-  };
-
-  // Автосохранение при закрытии модалки настроек
-  container.closest('.modal').querySelector('.close-modal').onclick = () => {
-    saveProvidersFromDOM(container);
-    saveRulesAndRoles();
-    saveGhFields();
-    if (onSettingsChanged) onSettingsChanged();
-    container.closest('.modal').classList.remove('open');
-  };
+		Store.state.github.autoPush = container.querySelector('#ghAutoPush').checked;
+		Store.save();
+	};
+container.querySelector('#btnGhConnect').onclick = async () => {
+saveGhFields();
+try {
+ghRepos = await GitHubService.fetchRepos();
+if (!Store.state.github.repo && ghRepos.length) Store.state.github.repo = ghRepos[0];
+if (Store.state.github.repo) ghBranches = await GitHubService.fetchBranches(Store.state.github.repo);
+Store.save();
+rerender();
+} catch (e) {
+alert(e.message);
+}
+};
+container.querySelector('#ghRepoSelect').onchange = async (e) => {
+Store.state.github.repo = e.target.value;
+Store.save();
+try {
+ghBranches = await GitHubService.fetchBranches(e.target.value);
+rerender();
+} catch {}
+};
+container.querySelector('#btnGhPull').onclick = async () => {
+saveGhFields();
+try {
+const cnt = await GitHubService.pullTreeToProject();
+if (onSettingsChanged) onSettingsChanged();
+alert(Загружено файлов из GitHub в projects/${Store.state.activeProject}/: ${cnt});
+} catch (e) {
+alert(e.message);
+}
+};
+container.querySelector('#btnGhPush').onclick = async () => {
+saveGhFields();
+const msg = prompt('Текст коммита:', Update ${Store.state.activeProject});
+if (!msg) return;
+try {
+const sha = await GitHubService.pushWorkspaceSingleCommit(msg);
+alert(Успешно отправлено одним коммитом [${sha}]!);
+} catch (e) {
+alert(e.message);
+}
+};
+container.querySelector('#btnGhHistory').onclick = async () => {
+saveGhFields();
+try {
+ghCommits = await GitHubService.fetchCommits();
+rerender();
+} catch (e) {
+alert(e.message);
+}
+};
+container.querySelectorAll('.btn-gh-checkout').forEach((btn) => {
+btn.onclick = async () => {
+try {
+const cnt = await GitHubService.pullTreeToProject(btn.dataset.sha);
+if (onSettingsChanged) onSettingsChanged();
+alert(Файлы из коммита ${btn.dataset.sha.slice(0, 7)} загружены в projects/ (${cnt} шт.));
+} catch (e) {
+alert(e.message);
+}
+};
+});
+container.querySelectorAll('.btn-gh-rollback').forEach((btn) => {
+btn.onclick = async () => {
+if (!confirm(Откатить всю ветку ${Store.state.github.branch} к коммиту ${btn.dataset.sha.slice(0, 7)}?)) return;
+try {
+const newSha = await GitHubService.rollbackBranchToCommit(btn.dataset.sha);
+alert(Ветка успешно откачена (создан коммит [${newSha}])!);
+} catch (e) {
+alert(e.message);
+}
+};
+});
+// Блок 4: Данные
+container.querySelector('#btnCfgExport').onclick = () => {
+saveProvidersFromDOM(container);
+saveRulesAndRoles();
+saveGhFields();
+Store.exportConfig(container.querySelector('#chkExportKeys').checked);
+};
+container.querySelector('#btnCfgImport').onclick = () => container.querySelector('#hiddenCfgFile').click();
+container.querySelector('#hiddenCfgFile').onchange = async (e) => {
+if (e.target.files[0]) {
+await Store.importConfig(e.target.files[0]);
+rerender();
+alert('Настройки импортированы!');
+}
+};
+container.querySelector('#btnBundleZip').onclick = () => Store.downloadZip().catch((e) => alert(e.message));
+container.querySelector('#btnFactoryReset').onclick = () => {
+if (confirm('Точно сбросить все настройки, ключи и проекты до заводских?')) {
+Store.resetDefaults();
+rerender();
+}
+};
+// Автосохранение при закрытии модалки настроек
+container.closest('.modal').querySelector('.close-modal').onclick = () => {
+saveProvidersFromDOM(container);
+saveRulesAndRoles();
+saveGhFields();
+if (onSettingsChanged) onSettingsChanged();
+container.closest('.modal').classList.remove('open');
+};
 }

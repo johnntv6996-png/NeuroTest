@@ -31,7 +31,7 @@ export function renderDiffHtml(oldText, newText) {
 }
 
 function escapeHtml(str) {
-  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 export function buildPreviewHtml(sourceType = 'projects') {

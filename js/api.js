@@ -24,6 +24,7 @@ function parseHeaders(prov) {
   return headers;
 }
 
+// Автоматическая подгрузка списка моделей с сервера провайдера (GET /models)
 export async function fetchProviderModels(providerId) {
   const prov = Store.state.providers.find((p) => p.id === providerId);
   if (!prov || !prov.baseUrl) throw new Error('Укажите Base URL провайдера.');
